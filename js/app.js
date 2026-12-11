@@ -646,6 +646,7 @@ async function renderAddress(el, lon, lat, label, opt) {
   h += `<div class="card" id="dechets"><h3>${bub('recycle', '#4d7c0f', true)}Déchets</h3><div class="skel"></div></div>`;
   h += '<div class="card" id="quartier" hidden></div>';
   h += '<div class="card" id="projets" hidden></div>';
+  h += '<div class="card" id="ventes" hidden></div>';
   h += `<p class="note printonly">Fiche éditée le ${new Date().toLocaleDateString('fr-FR')} sur Maisons-Laffitte en cartes, à partir de données publiques ouvertes (IGN, Géoportail de l’urbanisme, Géorisques, IDFM, Éducation nationale, INSEE, DVF, OpenStreetMap).</p>`;
   el.innerHTML = h;
   const hashA = 'adresse@' + lon.toFixed(5) + ',' + lat.toFixed(5);
@@ -697,6 +698,7 @@ async function renderAddress(el, lon, lat, label, opt) {
   showPrix(cands[0]);
   showQuartier(ll, el);
   showProjets(ll, el);
+  showVentes(ll, el);
   showDechets(ll, label, byId, el);
 
   async function showPrix(parcel) {
@@ -746,6 +748,24 @@ async function showProjets(ll, el) {
       '<p class="note">Permis de construire, d’aménager et de démolir délivrés (Sitadel, ministère de la Transition écologique).</p>';
     const ul = card.querySelector('#projlist');
     if (ul) ul.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) openPlace(near[+b.dataset.k].f, L_('permis')); });
+  } catch (e) {}
+}
+async function showVentes(ll, el) {
+  try {
+    const d = await loadLayer(L_('ventes'));
+    const card = el.querySelector('#ventes'); if (!card) return;
+    const near = d.features.map(f => ({ f, d: dist(ll, f.geometry.coordinates) })).filter(x => x.d < 400).sort((a, b) => String(b.f.properties.date).localeCompare(String(a.f.properties.date)));
+    card.hidden = false;
+    const m2 = near.map(x => x.f.properties.prix_m2).sort((a, b) => a - b);
+    const med = m2.length >= 5 ? m2[Math.floor(m2.length / 2)] : null;
+    card.innerHTML = `<h3>${bub('house', '#be123c', true)}Ventes de logements autour (400 m)</h3>` + (near.length
+      ? `${med ? `<p style="margin:0 0 6px"><b>${Math.round(med).toLocaleString('fr-FR')} €/m²</b> <span class="muted small">prix médian de ${near.length} ventes sur 5 ans</span></p>` : `<p class="muted small" style="margin:0 0 6px">${near.length} vente(s) sur 5 ans, trop peu pour un prix médian fiable.</p>`}
+         <ul class="list" id="ventlist">${near.slice(0, 5).map((x, i) => { const p = x.f.properties; return `<li><button type="button" data-k="${i}">${bub('house', '#be123c')}<span class="t"><b>${esc(p.logement)} · ${esc(p.surface)} m²${p.pieces ? ' · ' + esc(p.pieces) + ' p.' : ''} · ${Number(p.prix).toLocaleString('fr-FR')} €</b><small>${new Date(p.date).toLocaleDateString('fr-FR')} · ${Number(p.prix_m2).toLocaleString('fr-FR')} €/m²</small></span><span class="d">${distTxt(x.d)}</span></button></li>`; }).join('')}</ul>
+         ${near.length > 5 ? `<p class="note">Et ${near.length - 5} autre(s) : activez la couche « Ventes de logements » pour tout voir.</p>` : ''}`
+      : '<p class="muted small" style="margin:0">Aucune vente de logement enregistrée à moins de 400 m sur cinq ans.</p>') +
+      '<p class="note">Ventes réelles passées (DVF, DGFiP), pas des annonces. Les ventes récentes mettent plusieurs mois à apparaître. Un prix dépend de l’état du bien, de l’étage, du terrain : à lire comme un ordre de grandeur.</p>';
+    const ul = card.querySelector('#ventlist');
+    if (ul) ul.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) openPlace(near[+b.dataset.k].f, L_('ventes')); });
   } catch (e) {}
 }
 // Calendrier de collecte : data/collecte.json (rempli à partir des calendriers de l'agglomération)

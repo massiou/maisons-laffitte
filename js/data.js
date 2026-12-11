@@ -410,6 +410,9 @@ const LAYERS = [
     fillColor: ['interpolate', ['linear'], ['coalesce', ['get', 'prix_m2'], 0], 0, '#f3f4f6', 4000, '#fde2e4', 7000, '#f08a9b', 10000, '#9f1239'],
     src: 'DVF (DGFiP) agrégé par section cadastrale', url: 'https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees/', lic: 'Licence Ouverte',
     popup: p => ['Section ' + p.section, [['Prix médian', p.prix_m2 ? Math.round(p.prix_m2).toLocaleString('fr-FR') + ' €/m²' : 'trop peu de ventes'], ['Appartements', p.prix_m2_appart ? Math.round(p.prix_m2_appart).toLocaleString('fr-FR') + ' €/m²' : ''], ['Maisons', p.prix_m2_maison ? Math.round(p.prix_m2_maison).toLocaleString('fr-FR') + ' €/m²' : ''], ['Ventes prises en compte', p.n_ventes], ['Période', p.periode]]] },
+  { id: 'ventes', icon: 'house', theme: 'Logement (après collecte)', label: 'Ventes de logements (5 ans)', type: 'circle', color: '#be123c', etl: true,
+    src: 'DVF (DGFiP), ventes réelles de logements', url: 'https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees/', lic: 'Licence Ouverte',
+    popup: p => [(p.logement || 'Logement') + ' vendu', [['Date', p.date ? new Date(p.date).toLocaleDateString('fr-FR') : ''], ['Prix', p.prix ? Number(p.prix).toLocaleString('fr-FR') + ' €' : ''], ['Surface', p.surface ? p.surface + ' m²' : ''], ['Pièces', p.pieces || ''], ['Prix au m²', p.prix_m2 ? Number(p.prix_m2).toLocaleString('fr-FR') + ' €/m²' : ''], ['Parcelle', p.parcelle ? String(p.parcelle).slice(8) : '']]] },
   { id: 'accidents', icon: 'triangle-alert', theme: 'Logement (après collecte)', label: 'Accidents de la route (5 ans)', type: 'circle', color: '#111827', etl: true,
     src: 'Fichier BAAC, ONISR', url: 'https://www.data.gouv.fr/datasets/bases-de-donnees-annuelles-des-accidents-corporels-de-la-circulation-routiere-annees-de-2005-a-2024/', lic: 'Licence Ouverte',
     popup: p => ['Accident corporel', [['Date', p.date], ['Adresse', p.adresse], ['Luminosité', p.lumiere]]] }
@@ -493,7 +496,7 @@ const GROUPS = [
   { id: 'risques', label: 'Risques', icon: 'waves', layers: ['ppri', 'bruit'] },
   { id: 'chantiers', label: 'Permis', icon: 'hammer', layers: ['permis'] },
   { id: 'fraicheur', label: 'Fraîcheur', icon: 'thermometer-sun', layers: ['parcs', 'pratique'] },
-  { id: 'prix', label: 'Prix', icon: 'euro', layers: ['dvf'] }
+  { id: 'prix', label: 'Prix', icon: 'euro', layers: ['ventes', 'dvf'] }
 ];
 
 /* ---------- accessibilité ----------
