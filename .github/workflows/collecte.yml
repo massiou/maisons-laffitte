@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "17 3 * * 1"   # chaque lundi vers 4 h (heure de Paris)
   workflow_dispatch:         # bouton « Run workflow » dans l'onglet Actions
+    inputs:
+      collecte:
+        description: "Recollecter les données (décocher pour seulement republier le site)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -16,6 +21,7 @@ concurrency:
 
 jobs:
   collecte:
+    if: github.event_name == 'schedule' || inputs.collecte
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,6 +31,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Extrait OpenStreetMap (Geofabrik, sans passer par Overpass)
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          curl -sSfL -o idf.osm.pbf https://download.geofabrik.de/europe/france/ile-de-france-latest.osm.pbf
+          osmium extract -b 2.10,48.925,2.19,48.97 idf.osm.pbf -o ml.osm.pbf --overwrite
+          osmium export ml.osm.pbf -f geojsonseq -a type,id -o osm.geojsonseq --overwrite
+          echo "OSM_GEOJSONSEQ=$PWD/osm.geojsonseq" >> "$GITHUB_ENV"
+          rm -f idf.osm.pbf ml.osm.pbf
       - name: Figer les couches interrogées en direct
         run: node scripts/snapshot.mjs
       - name: DVF, accidents, population par quartier
@@ -39,6 +54,7 @@ jobs:
 
   publication:
     needs: collecte
+    if: always() && needs.collecte.result != 'failure'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
