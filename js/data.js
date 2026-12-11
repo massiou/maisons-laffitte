@@ -143,8 +143,48 @@ way(area.a)["horse"="designated"];
 way(area.a)["leisure"~"^(park|garden|nature_reserve)$"];
 );out geom tags;`;
 
-const osmPOI = () => snapshotOr('osm-poi', async () => osmFC(await overpass(Q_POI)), 24);
-const osmLines = () => snapshotOr('osm-lignes', async () => osmFC(await overpass(Q_LINES)), 24);
+// Mêmes filtres que Q_POI et Q_LINES, appliqués à l'extrait Geofabrik pendant la collecte.
+const POI_AMENITY = /^(pharmacy|doctors|dentist|clinic|hospital|veterinary|restaurant|cafe|bar|pub|fast_food|ice_cream|toilets|drinking_water|bicycle_parking|recycling|marketplace|townhall|post_office|library|police|fire_station|community_centre|social_facility|arts_centre|theatre|cinema)$/;
+const isPOItags = t => POI_AMENITY.test(t.amenity || '') || !!t.healthcare || !!t.shop || t.leisure === 'playground' || !!t.historic || /^(museum|attraction|viewpoint|artwork)$/.test(t.tourism || '');
+const isLineTags = t => t.highway === 'cycleway' || /^(lane|track|share_busway)$/.test(t.cycleway || '') ||
+  ['cycleway:both', 'cycleway:left', 'cycleway:right'].some(k => /^(lane|track)$/.test(t[k] || '')) ||
+  t.bicycle === 'designated' || t.highway === 'bridleway' || t.horse === 'designated' || /^(park|garden|nature_reserve)$/.test(t.leisure || '');
+function ringIn(p, ring) {
+  let ins = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > p[1]) !== (yj > p[1]) && p[0] < (xj - xi) * (p[1] - yi) / (yj - yi) + xi) ins = !ins;
+  }
+  return ins;
+}
+const inCommune = (p, g) => (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).some(r => ringIn(p, r[0]));
+function centre(g) {
+  const ring = g.type === 'Point' ? [g.coordinates] : g.type === 'LineString' ? g.coordinates : g.type === 'Polygon' ? g.coordinates[0] : g.type === 'MultiPolygon' ? g.coordinates[0][0] : g.type === 'MultiLineString' ? g.coordinates[0] : null;
+  if (!ring || !ring.length) return null;
+  return [ring.reduce((s, c) => s + c[0], 0) / ring.length, ring.reduce((s, c) => s + c[1], 0) / ring.length];
+}
+// Collecte (Node) : lit l'extrait OpenStreetMap préparé par osmium (variable OSM_GEOJSONSEQ).
+async function osmLocal(kind) {
+  const fs = require('fs');
+  const c = (await commune()).features[0].geometry;
+  const feats = [];
+  for (const line of fs.readFileSync(process.env.OSM_GEOJSONSEQ, 'utf8').split('\n')) {
+    const s = line.replace(/^\x1e/, '').trim();
+    if (!s) continue;
+    const f = JSON.parse(s), t = f.properties || {}, g = f.geometry;
+    if (!g) continue;
+    const p = Object.assign({}, t, { osm: String(t['@type'] || '') + '/' + String(t['@id'] || '') });
+    delete p['@type']; delete p['@id'];
+    const ctr = centre(g);
+    if (!ctr || !inCommune(ctr, c)) continue;
+    if (kind === 'poi' && isPOItags(t)) feats.push(pt(ctr[0], ctr[1], p));
+    if (kind === 'lignes' && g.type !== 'Point' && isLineTags(t)) feats.push({ type: 'Feature', geometry: g, properties: p });
+  }
+  return fc(feats);
+}
+const osmFromFile = () => typeof process !== 'undefined' && process.env && process.env.OSM_GEOJSONSEQ;
+const osmPOI = () => snapshotOr('osm-poi', async () => osmFromFile() ? osmLocal('poi') : osmFC(await overpass(Q_POI)), 24);
+const osmLines = () => snapshotOr('osm-lignes', async () => osmFromFile() ? osmLocal('lignes') : osmFC(await overpass(Q_LINES)), 24);
 const osmPick = (src, pred) => async () => fc((await src()).features.filter(f => pred(f.properties)));
 
 /* ---------- référentiels ---------- */

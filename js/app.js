@@ -217,6 +217,7 @@ map.on('mousemove', e => {
 });
 
 /* ---------- recherche ---------- */
+const KIND = { housenumber: 'Adresse', street: 'Rue', locality: 'Lieu-dit', municipality: 'Commune' };
 const q = $('#q'), sugg = $('#sugg');
 let items = [], sel = -1, qT;
 function localMatches(t) {
@@ -245,7 +246,7 @@ q.addEventListener('input', () => {
     try {
       const j = await Q.search(/maisons/i.test(t) ? t : t + ' Maisons-Laffitte');
       api = (j.results || []).filter(r => /maisons-laffitte/i.test(r.city || r.fulltext || ''))
-        .map(r => ({ label: r.fulltext, sub: r.kind === 'street' ? 'Rue' : r.kind || 'Adresse', lon: r.x, lat: r.y }));
+        .map(r => ({ label: r.fulltext, sub: KIND[r.kind] || (r.kind ? r.kind.charAt(0).toUpperCase() + r.kind.slice(1) : 'Adresse'), lon: r.x, lat: r.y }));
     } catch (e) {}
     items = [...loc, ...api].slice(0, 8); sel = -1; renderSugg();
   }, 220);
@@ -350,7 +351,8 @@ async function fiche(lon, lat, label) {
     const all = [...Object.values(r.risquesNaturels || {}), ...Object.values(r.risquesTechnologiques || {})].filter(x => x && x.present);
     h += all.length ? all.map(x => `<span class="badge${/existant|moyen|fort|élevé|significatif/i.test((x.libelleStatutAdresse || '') + ' ' + (x.libelleStatutCommune || '')) ? ' alerte' : ''}" title="${esc('Commune : ' + (x.libelleStatutCommune || '') + ' / adresse : ' + (x.libelleStatutAdresse || ''))}">${esc(x.libelle)}</span>`).join('')
       : '<span class="badge ok">Aucun risque recensé à cette adresse</span>';
-    h += '<dl class="kv" style="margin-top:6px">' + all.map(x => `<dt>${esc(x.libelle)}</dt><dd>${esc(x.libelleStatutAdresse || x.libelleStatutCommune || '')}</dd>`).join('') + '</dl>';
+    const statut = s => { s = String(s || '').toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); };
+    h += '<dl class="kv" style="margin-top:6px">' + all.map(x => `<dt>${esc(x.libelle)}</dt><dd>${esc(statut(x.libelleStatutAdresse || x.libelleStatutCommune))}</dd>`).join('') + '</dl>';
     if (safeUrl(r.url)) h += `<p style="margin:8px 0 0;font-size:14px"><a href="${esc(r.url)}" target="_blank" rel="noopener">Rapport complet Géorisques</a></p>`;
   } else h += '<p class="muted">Géorisques ne répond pas pour le moment.</p>';
   const cn = ok(cat);
