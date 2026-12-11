@@ -1,0 +1,55 @@
+name: Collecte des données et publication
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"   # chaque lundi vers 4 h (heure de Paris)
+  workflow_dispatch:         # bouton « Run workflow » dans l'onglet Actions
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: collecte
+  cancel-in-progress: false
+
+jobs:
+  collecte:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Figer les couches interrogées en direct
+        run: node scripts/snapshot.mjs
+      - name: DVF, accidents, population par quartier
+        run: python3 scripts/collecte.py
+      - name: Enregistrer les données
+        run: |
+          git config user.name "collecte-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || git commit -m "Données mises à jour le $(date +%F)"
+          git push
+
+  publication:
+    needs: collecte
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deploy
+        uses: actions/deploy-pages@v4
