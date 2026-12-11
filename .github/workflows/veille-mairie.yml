@@ -1,0 +1,43 @@
+name: Veille du site de la mairie
+
+# Chaque lundi, relit les pages de maisonslaffitte.fr dont le site reprend des informations
+# (encombrants, DEEE, marché, horaires) et ouvre un ticket si une règle semble avoir changé.
+on:
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  veille:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Relire les pages de la mairie
+        id: veille
+        run: |
+          set +e
+          python3 scripts/veille_mairie.py
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Ouvrir un ticket si une information a changé
+        if: steps.veille.outputs.code == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ouvert=$(gh issue list --state open --search 'Veille du site de la mairie in:title' --json number --jq '.[0].number')
+          if [ -z "$ouvert" ]; then
+            gh issue create --title "Veille du site de la mairie : à vérifier" --body-file veille.md
+          else
+            echo "Un ticket est déjà ouvert (#$ouvert)."
+          fi
+
+      - name: Échouer si une page est illisible
+        if: steps.veille.outputs.code == '2'
+        run: |
+          echo "Une page de la mairie n'a pas pu être lue : voir le résumé du job."
+          exit 1
