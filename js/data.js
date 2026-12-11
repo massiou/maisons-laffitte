@@ -210,30 +210,30 @@ const SERVICES = /^(townhall|post_office|library|police|fire_station|community_c
 
 const LAYERS = [
   // --- Se repérer
-  { id: 'plu', theme: 'Urbanisme', label: 'Zonage du PLU', type: 'fill', color: '#7a5c3e', opacity: 0.28,
+  { id: 'plu', icon: 'scroll-text', theme: 'Urbanisme', label: 'Zonage du PLU', type: 'fill', color: '#7a5c3e', opacity: 0.28,
     fillColor: ['match', ['get', 'typezone'], 'U', '#d9826b', 'AUc', '#e8a87c', 'AUs', '#e8a87c', 'AU', '#e8a87c', 'A', '#e3c77a', 'N', '#6fa77f', 'Nh', '#6fa77f', '#b9b0a3'],
     src: 'Géoportail de l’urbanisme (API Carto IGN)', url: 'https://www.geoportail-urbanisme.gouv.fr/', lic: 'Licence Ouverte',
     live: async () => fc((await gpuCommune('zone-urba')).features.filter(f => String(f.properties.partition || '').startsWith('DU_' + ML.insee))),
     popup: p => [p.libelle + (p.libelong ? ' – ' + p.libelong : ''), [['Type de zone', p.typezone], ['Règlement', p.urlfic ? { href: p.urlfic, text: 'Lire le règlement (PDF)' } : '']]] },
-  { id: 'ppri', theme: 'Urbanisme', label: 'Zone inondable et cavités (PPR)', type: 'fill', color: '#1f6fb2', opacity: 0.3,
+  { id: 'ppri', icon: 'waves', theme: 'Urbanisme', label: 'Zone inondable et cavités (PPR)', type: 'fill', color: '#1f6fb2', opacity: 0.3,
     src: 'Servitudes PM1 du Géoportail de l’urbanisme', url: 'https://www.georisques.gouv.fr/', lic: 'Licence Ouverte',
     live: async () => fc((await gpuCommune('assiette-sup-s')).features.filter(f => f.properties.suptype === 'pm1')),
     popup: p => [/Seine/i.test(p.nomass || '') ? 'Plan de prévention du risque inondation de la Seine' : /cavit/i.test(p.nomass || '') ? 'Périmètre de risque lié aux anciennes carrières' : 'Plan de prévention des risques', [['Servitude', p.nomsuplitt || p.nomass], ['Règlement', p.urlreg ? { href: p.urlreg, text: 'Voir le document' } : '']]] },
-  { id: 'patrimoine-protege', theme: 'Urbanisme', label: 'Monuments et sites protégés', type: 'fill', color: '#8e3b8a', opacity: 0.18,
+  { id: 'patrimoine-protege', icon: 'castle', theme: 'Urbanisme', label: 'Monuments et sites protégés', type: 'fill', color: '#8e3b8a', opacity: 0.18,
     src: 'Servitudes AC1 / AC2 du Géoportail de l’urbanisme', url: 'https://www.geoportail-urbanisme.gouv.fr/', lic: 'Licence Ouverte',
     live: async () => fc((await gpuCommune('assiette-sup-s')).features.filter(f => /^ac[12]$/.test(f.properties.suptype))),
     popup: p => [p.nomsuplitt || p.nomass || 'Protection patrimoniale', [['Type', p.suptype === 'ac1' ? 'Abords de monument historique' : 'Site inscrit ou classé']]] },
-  { id: 'bruit', theme: 'Urbanisme', label: 'Secteurs affectés par le bruit', type: 'fill', color: '#c45a12', opacity: 0.16,
+  { id: 'bruit', icon: 'volume-2', theme: 'Urbanisme', label: 'Secteurs affectés par le bruit', type: 'fill', color: '#c45a12', opacity: 0.16,
     src: 'Informations du PLU (API Carto IGN)', url: 'https://www.geoportail-urbanisme.gouv.fr/', lic: 'Licence Ouverte',
     live: async () => fc((await gpuCommune('info-surf')).features.filter(f => String(f.properties.typeinf) === '14')),
     popup: p => [p.libelle || 'Secteur affecté par le bruit', [['Précision', p.txt || '']]] },
-  { id: 'iris', theme: 'Urbanisme', label: 'Quartiers (IRIS)', type: 'fill', color: '#4b5563', opacity: 0.04,
+  { id: 'iris', icon: 'grid-2x2', theme: 'Urbanisme', label: 'Quartiers (IRIS)', type: 'fill', color: '#4b5563', opacity: 0.04,
     src: 'IGN, contours IRIS (Géoplateforme)', url: 'https://geoservices.ign.fr/irisge', lic: 'Licence Ouverte',
     live: async () => getJSON(`${API.geopf}/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=STATISTICALUNITS.IRISGE:iris_ge&outputFormat=application/json&CQL_FILTER=code_insee=%27${ML.insee}%27`),
     popup: p => [p.nom_iris || 'Quartier', [['Code IRIS', p.code_iris], ['Habitants', p.population], ['Part des moins de 15 ans', p.part_0_14 ? p.part_0_14 + ' %' : ''], ['Part des 65 ans et plus', p.part_65p ? p.part_65p + ' %' : '']]] },
 
   // --- Se déplacer
-  { id: 'arrets', theme: 'Se déplacer', label: 'Arrêts de bus et gare', type: 'circle', color: '#12355b', on: true,
+  { id: 'arrets', icon: 'bus', theme: 'Se déplacer', label: 'Arrêts de bus et gare', type: 'circle', color: '#12355b', on: true,
     src: 'Île-de-France Mobilités, arrêts et lignes associées', url: 'https://prim.iledefrance-mobilites.fr/fr/jeux-de-donnees/arrets-lignes', lic: 'Licence Mobilités IDFM',
     live: async () => {
       const rows = await odsAll(API.idfm, `code_insee="${ML.insee}"`);
@@ -251,19 +251,19 @@ const LAYERS = [
       })));
     },
     popup: p => [p.nom, [['Desserte', JSON.parse(p.lignes || '[]').map(l => l.mode + ' ' + l.nom).join(' · ')]]] },
-  { id: 'cyclable', theme: 'Se déplacer', label: 'Aménagements cyclables', type: 'line', color: '#0f8a5f',
+  { id: 'cyclable', icon: 'bike', theme: 'Se déplacer', label: 'Aménagements cyclables', type: 'line', color: '#0f8a5f',
     src: 'OpenStreetMap', url: 'https://www.openstreetmap.org/', lic: 'ODbL',
     live: osmPick(osmLines, p => p.highway === 'cycleway' || /lane|track|share_busway/.test([p.cycleway, p['cycleway:both'], p['cycleway:left'], p['cycleway:right']].join(' ')) || p.bicycle === 'designated'),
     popup: p => [p.name || 'Aménagement cyclable', [['Type', p.highway === 'cycleway' ? 'Piste cyclable' : 'Bande ou voie partagée']]] },
-  { id: 'cavalier', theme: 'Se déplacer', label: 'Pistes cavalières', type: 'line', color: '#9a6b2f', dash: [2, 1.5],
+  { id: 'cavalier', icon: 'route', theme: 'Se déplacer', label: 'Pistes cavalières', type: 'line', color: '#9a6b2f', dash: [2, 1.5],
     src: 'OpenStreetMap', url: 'https://www.openstreetmap.org/', lic: 'ODbL',
     live: osmPick(osmLines, p => p.highway === 'bridleway' || p.horse === 'designated'),
     popup: p => [p.name || 'Piste cavalière', [['Usage', 'Réservée ou ouverte aux chevaux']]] },
-  { id: 'velo-parking', theme: 'Se déplacer', label: 'Stationnement vélo', type: 'circle', color: '#38a37a',
+  { id: 'velo-parking', icon: 'square-parking', theme: 'Se déplacer', label: 'Stationnement vélo', type: 'circle', color: '#38a37a',
     src: 'OpenStreetMap', url: 'https://www.openstreetmap.org/', lic: 'ODbL',
     live: osmPick(osmPOI, p => p.amenity === 'bicycle_parking'),
     popup: p => ['Stationnement vélo', [['Places', p.capacity], ['Type', p.bicycle_parking], ['Couvert', p.covered === 'yes' ? 'oui' : '']]] },
-  { id: 'irve', theme: 'Se déplacer', label: 'Bornes de recharge', type: 'circle', color: '#2a9d8f',
+  { id: 'irve', icon: 'plug-zap', theme: 'Se déplacer', label: 'Bornes de recharge', type: 'circle', color: '#2a9d8f',
     src: 'Fichier consolidé des bornes de recharge (data.gouv.fr)', url: 'https://www.data.gouv.fr/datasets/fichier-consolide-des-bornes-de-recharge-pour-vehicules-electriques/', lic: 'Licence Ouverte',
     live: async () => {
       const rows = await tabularAll(RES.irve, `code_insee_commune__exact=${ML.insee}`);
@@ -281,7 +281,7 @@ const LAYERS = [
     popup: p => [p.nom, [['Adresse', p.adresse], ['Points de charge', p.pdc], ['Puissance max', p.kw ? p.kw + ' kW' : ''], ['Opérateur', p.operateur], ['Horaires', p.horaires]]] },
 
   // --- Santé et urgences
-  { id: 'dae', theme: 'Santé et urgences', label: 'Défibrillateurs', type: 'circle', color: '#d0202f', on: true,
+  { id: 'dae', icon: 'heart-pulse', theme: 'Santé et urgences', label: 'Défibrillateurs', type: 'circle', color: '#d0202f', on: true,
     src: 'Géo’DAE, base nationale des défibrillateurs', url: 'https://www.data.gouv.fr/datasets/geodae-base-nationale-des-defibrillateurs/', lic: 'Licence Ouverte',
     live: async () => fc((await tabularAll(RES.dae, `c_com_insee__exact=${ML.insee}`))
       .filter(r => !isNaN(num(r.c_lat_coor1)))
@@ -290,17 +290,17 @@ const LAYERS = [
         etat: r.c_etat_fonct, dispo: r.c_dispo_horaires || r.c_disp_complt || ''
       }))),
     popup: p => [p.nom || 'Défibrillateur', [['Adresse', p.adresse], ['Accès', p.acces], ['Disponibilité', p.dispo], ['État', p.etat]]] },
-  { id: 'pharmacies', theme: 'Santé et urgences', label: 'Pharmacies', type: 'circle', color: '#16a34a',
+  { id: 'pharmacies', icon: 'pill', theme: 'Santé et urgences', label: 'Pharmacies', type: 'circle', color: '#16a34a',
     src: 'OpenStreetMap', url: 'https://www.openstreetmap.org/', lic: 'ODbL',
     live: osmPick(osmPOI, p => p.amenity === 'pharmacy'),
     popup: p => [p.name || 'Pharmacie', [['Adresse', [p['addr:housenumber'], p['addr:street']].filter(Boolean).join(' ')], ['Horaires', p.opening_hours], ['Téléphone', p.phone || p['contact:phone']]]] },
-  { id: 'sante', theme: 'Santé et urgences', label: 'Médecins et soins', type: 'circle', color: '#65a30d',
+  { id: 'sante', icon: 'stethoscope', theme: 'Santé et urgences', label: 'Médecins et soins', type: 'circle', color: '#65a30d',
     src: 'OpenStreetMap', url: 'https://www.openstreetmap.org/', lic: 'ODbL',
     live: osmPick(osmPOI, isHealth),
     popup: p => [p.name || 'Professionnel de santé', [['Spécialité', p['healthcare:speciality'] || p.healthcare || p.amenity], ['Adresse', [p['addr:housenumber'], p['addr:street']].filter(Boolean).join(' ')], ['Téléphone', p.phone || p['contact:phone']]]] },
 
   // --- Écoles et sport
-  { id: 'ecoles', theme: 'Écoles, sport, loisirs', label: 'Écoles, collèges, lycées', type: 'circle', color: '#e0a100', on: true,
+  { id: 'ecoles', icon: 'school', theme: 'Écoles, sport, loisirs', label: 'Écoles, collèges, lycées', type: 'circle', color: '#e0a100', on: true,
     src: 'Annuaire de l’Éducation nationale', url: 'https://data.education.gouv.fr/explore/dataset/fr-en-annuaire-education/', lic: 'Licence Ouverte',
     live: async () => fc((await odsAll(API.edu, `code_commune="${ML.insee}"`))
       .filter(r => r.latitude && r.etat !== 'FERME')
@@ -309,7 +309,7 @@ const LAYERS = [
         tel: r.telephone, web: r.web, maternelle: +r.ecole_maternelle || 0, elementaire: +r.ecole_elementaire || 0
       }))),
     popup: p => [p.nom, [['Type', p.type + (p.type === 'Ecole' ? (p.maternelle && p.elementaire ? ' maternelle et élémentaire' : p.maternelle ? ' maternelle' : p.elementaire ? ' élémentaire' : '') : '')], ['Statut', p.statut], ['Adresse', p.adresse], ['Téléphone', p.tel], ['Site', p.web ? { href: p.web, text: 'Site de l’établissement' } : '']]] },
-  { id: 'sport', theme: 'Écoles, sport, loisirs', label: 'Équipements sportifs', type: 'circle', color: '#7c3aed',
+  { id: 'sport', icon: 'dumbbell', theme: 'Écoles, sport, loisirs', label: 'Équipements sportifs', type: 'circle', color: '#7c3aed',
     src: 'Data ES, ministère des Sports', url: 'https://equipements.sports.gouv.fr/', lic: 'Licence Ouverte',
     live: async () => fc((await odsAll(API.sport, `new_code="${ML.insee}"`))
       .filter(r => r.equip_coordonnees && r.equip_coordonnees.lat)
@@ -318,49 +318,49 @@ const LAYERS = [
         acces_libre: r.equip_acc_libre, pmr: r.equip_pmr_acc
       }))),
     popup: p => [p.equipement || p.nom, [['Installation', p.nom], ['Type', p.type], ['Accès libre', p.acces_libre === 'true' || p.acces_libre === true ? 'oui' : p.acces_libre === 'false' || p.acces_libre === false ? 'non' : ''], ['Accessible PMR', p.pmr === 'true' || p.pmr === true ? 'oui' : '']]] },
-  { id: 'jeux', theme: 'Écoles, sport, loisirs', label: 'Aires de jeux', type: 'circle', color: '#f97316',
+  { id: 'jeux', icon: 'baby', theme: 'Écoles, sport, loisirs', label: 'Aires de jeux', type: 'circle', color: '#f97316',
     src: 'OpenStreetMap', url: 'https://www.openstreetmap.org/', lic: 'ODbL',
     live: osmPick(osmPOI, p => p.leisure === 'playground'),
     popup: p => [p.name || 'Aire de jeux', [['Âge', p.min_age ? p.min_age + ' ans et plus' : '']]] },
 
   // --- Vie quotidienne
-  { id: 'commerces', theme: 'Vie quotidienne', label: 'Commerces', type: 'circle', color: '#db2777',
+  { id: 'commerces', icon: 'shopping-bag', theme: 'Vie quotidienne', label: 'Commerces', type: 'circle', color: '#db2777',
     src: 'OpenStreetMap', url: 'https://www.openstreetmap.org/', lic: 'ODbL',
     live: osmPick(osmPOI, p => !!p.shop),
     popup: p => [p.name || 'Commerce', [['Type', p.shop], ['Horaires', p.opening_hours], ['Adresse', [p['addr:housenumber'], p['addr:street']].filter(Boolean).join(' ')]]] },
-  { id: 'restos', theme: 'Vie quotidienne', label: 'Restaurants et cafés', type: 'circle', color: '#b45309',
+  { id: 'restos', icon: 'utensils', theme: 'Vie quotidienne', label: 'Restaurants et cafés', type: 'circle', color: '#b45309',
     src: 'OpenStreetMap', url: 'https://www.openstreetmap.org/', lic: 'ODbL',
     live: osmPick(osmPOI, p => /^(restaurant|cafe|bar|pub|fast_food|ice_cream)$/.test(p.amenity || '')),
     popup: p => [p.name || 'Restaurant', [['Cuisine', p.cuisine], ['Horaires', p.opening_hours]]] },
-  { id: 'services', theme: 'Vie quotidienne', label: 'Services publics et culture', type: 'circle', color: '#0e7490',
+  { id: 'services', icon: 'building-2', theme: 'Vie quotidienne', label: 'Services publics et culture', type: 'circle', color: '#0e7490',
     src: 'OpenStreetMap', url: 'https://www.openstreetmap.org/', lic: 'ODbL',
     live: osmPick(osmPOI, p => SERVICES.test(p.amenity || '')),
     popup: p => [p.name || 'Service', [['Type', p.amenity], ['Horaires', p.opening_hours], ['Téléphone', p.phone || p['contact:phone']]]] },
-  { id: 'tri', theme: 'Vie quotidienne', label: 'Points de tri et conteneurs', type: 'circle', color: '#4d7c0f',
+  { id: 'tri', icon: 'recycle', theme: 'Vie quotidienne', label: 'Points de tri et conteneurs', type: 'circle', color: '#4d7c0f',
     src: 'OpenStreetMap', url: 'https://www.openstreetmap.org/', lic: 'ODbL',
     live: osmPick(osmPOI, p => p.amenity === 'recycling'),
     popup: p => [p.name || 'Point de tri', [['Accepte', Object.keys(p).filter(k => k.startsWith('recycling:') && p[k] === 'yes').map(k => k.slice(10)).join(', ')]]] },
-  { id: 'pratique', theme: 'Vie quotidienne', label: 'Toilettes et fontaines', type: 'circle', color: '#0284c7',
+  { id: 'pratique', icon: 'droplets', theme: 'Vie quotidienne', label: 'Toilettes et fontaines', type: 'circle', color: '#0284c7',
     src: 'OpenStreetMap', url: 'https://www.openstreetmap.org/', lic: 'ODbL',
     live: osmPick(osmPOI, p => p.amenity === 'toilets' || p.amenity === 'drinking_water'),
     popup: p => [p.amenity === 'toilets' ? 'Toilettes publiques' : 'Point d’eau potable', [['Accès fauteuil', p.wheelchair === 'yes' ? 'oui' : ''], ['Payant', p.fee === 'yes' ? 'oui' : p.fee === 'no' ? 'non' : '']]] },
 
   // --- Nature et patrimoine
-  { id: 'parcs', theme: 'Nature et patrimoine', label: 'Parcs et jardins', type: 'fill', color: '#2f7d4a', opacity: 0.35,
+  { id: 'parcs', icon: 'trees', theme: 'Nature et patrimoine', label: 'Parcs et jardins', type: 'fill', color: '#2f7d4a', opacity: 0.35,
     src: 'OpenStreetMap', url: 'https://www.openstreetmap.org/', lic: 'ODbL',
     live: osmPick(osmLines, p => /^(park|garden|nature_reserve)$/.test(p.leisure || '')),
     popup: p => [p.name || 'Espace vert', [['Type', p.leisure === 'park' ? 'Parc' : p.leisure === 'garden' ? 'Jardin' : 'Espace naturel']]] },
-  { id: 'patrimoine', theme: 'Nature et patrimoine', label: 'Patrimoine et curiosités', type: 'circle', color: '#8e3b8a',
+  { id: 'patrimoine', icon: 'landmark', theme: 'Nature et patrimoine', label: 'Patrimoine et curiosités', type: 'circle', color: '#8e3b8a',
     src: 'OpenStreetMap', url: 'https://www.openstreetmap.org/', lic: 'ODbL',
     live: osmPick(osmPOI, p => !!p.historic || /^(museum|attraction|viewpoint|artwork)$/.test(p.tourism || '')),
     popup: p => [p.name || 'Patrimoine', [['Type', p.historic || p.tourism], ['Protection', p.heritage ? 'Monument protégé' : ''], ['En savoir plus', p.wikipedia ? { href: 'https://fr.wikipedia.org/wiki/' + encodeURIComponent(String(p.wikipedia).replace(/^fr:/, '')), text: 'Wikipédia' } : '']]] },
 
   // --- Couches produites par la collecte (scripts/collecte.py)
-  { id: 'dvf', theme: 'Logement (après collecte)', label: 'Prix de vente au m² par secteur', type: 'fill', color: '#9f1239', opacity: 0.45, etl: true,
+  { id: 'dvf', icon: 'euro', theme: 'Logement (après collecte)', label: 'Prix de vente au m² par secteur', type: 'fill', color: '#9f1239', opacity: 0.45, etl: true,
     fillColor: ['interpolate', ['linear'], ['coalesce', ['get', 'prix_m2'], 0], 0, '#f3f4f6', 4000, '#fde2e4', 7000, '#f08a9b', 10000, '#9f1239'],
     src: 'DVF (DGFiP) agrégé par section cadastrale', url: 'https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees/', lic: 'Licence Ouverte',
     popup: p => ['Section ' + p.section, [['Prix médian', p.prix_m2 ? Math.round(p.prix_m2).toLocaleString('fr-FR') + ' €/m²' : 'trop peu de ventes'], ['Appartements', p.prix_m2_appart ? Math.round(p.prix_m2_appart).toLocaleString('fr-FR') + ' €/m²' : ''], ['Maisons', p.prix_m2_maison ? Math.round(p.prix_m2_maison).toLocaleString('fr-FR') + ' €/m²' : ''], ['Ventes prises en compte', p.n_ventes], ['Période', p.periode]]] },
-  { id: 'accidents', theme: 'Logement (après collecte)', label: 'Accidents de la route (5 ans)', type: 'circle', color: '#111827', etl: true,
+  { id: 'accidents', icon: 'triangle-alert', theme: 'Logement (après collecte)', label: 'Accidents de la route (5 ans)', type: 'circle', color: '#111827', etl: true,
     src: 'Fichier BAAC, ONISR', url: 'https://www.data.gouv.fr/datasets/bases-de-donnees-annuelles-des-accidents-corporels-de-la-circulation-routiere-annees-de-2005-a-2024/', lic: 'Licence Ouverte',
     popup: p => ['Accident corporel', [['Date', p.date], ['Adresse', p.adresse], ['Luminosité', p.lumiere]]] }
 ];
@@ -374,6 +374,13 @@ const Q = {
   geocode: (text) => getJSON(`${API.geopf}/geocodage/search?q=${encodeURIComponent(text)}&citycode=${ML.insee}&limit=1`),
   reverse: (lon, lat) => getJSON(`${API.geopf}/geocodage/reverse?lon=${lon}&lat=${lat}&limit=1`),
   parcelle: (lon, lat) => getJSON(`${API.apicarto}/cadastre/parcelle?geom=${encodeURIComponent(JSON.stringify({ type: 'Point', coordinates: [lon, lat] }))}`),
+  parcellesAutour: (lon, lat, m) => {
+    const dLat = m / 110540, dLon = m / (111320 * Math.cos(lat * Math.PI / 180));
+    const box = { type: 'Polygon', coordinates: [[[lon - dLon, lat - dLat], [lon + dLon, lat - dLat], [lon + dLon, lat + dLat], [lon - dLon, lat + dLat], [lon - dLon, lat - dLat]]] };
+    return getJSON(`${API.apicarto}/cadastre/parcelle?geom=${encodeURIComponent(JSON.stringify(box))}`);
+  },
+  parcelleParId: (idu) => getJSON(`${API.apicarto}/cadastre/parcelle?code_insee=${idu.slice(0, 5)}&section=${idu.slice(8, 10)}&numero=${idu.slice(10, 14)}`),
+  banLookup: (cle) => getJSON(`https://plateforme.adresse.data.gouv.fr/lookup/${encodeURIComponent(cle)}`),
   gpuPoint: (ep, lon, lat) => gpu(ep, { type: 'Point', coordinates: [lon, lat] }),
   risques: (lon, lat) => getJSON(`${API.georisques}/resultats_rapport_risque?latlon=${lon},${lat}`),
   catnat: () => getJSON(`${API.georisques}/gaspar/catnat?code_insee=${ML.insee}&page_size=50`),
@@ -383,6 +390,53 @@ const Q = {
   passages: (ref, key, proxy) => getJSON(`${proxy || API.prim}/stop-monitoring?MonitoringRef=${encodeURIComponent(ref)}`, key ? { headers: { apikey: key } } : undefined)
 };
 
+/* Parcelle d'une adresse.
+ * Le point d'adresse (entrée) tombe souvent sur la voie : rue non cadastrée, ou avenue du Parc
+ * qui est elle-même une immense parcelle. On classe donc les parcelles voisines :
+ * on écarte les voies et les bandes de terrain (forme très allongée, ou moins de 50 m²),
+ * puis on prend la plus proche de l'entrée. */
+function classerParcelles(features, lon, lat) {
+  const kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110540;
+  const P = c => [(c[0] - lon) * kx, (c[1] - lat) * ky];
+  const segD = (p, a, b) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]);
+  };
+  return features.map(f => {
+    const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+    let A = 0, per = 0, d = Infinity, inside = false;
+    for (const poly of polys) {
+      const r = poly[0].map(P);
+      let a = 0;
+      for (let i = 0; i < r.length - 1; i++) {
+        a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1];
+        per += Math.hypot(r[i + 1][0] - r[i][0], r[i + 1][1] - r[i][1]);
+        d = Math.min(d, segD([0, 0], r[i], r[i + 1]));
+      }
+      A += Math.abs(a) / 2;
+      if (ringIn([0, 0], r)) inside = true;
+    }
+    const compacite = per ? 4 * Math.PI * A / (per * per) : 0;
+    const voie = compacite < 0.15 || (f.properties.contenance || A) < 50;
+    return { f, dist: inside ? 0 : d, voie, compacite };
+  }).sort((a, b) => (a.voie - b.voie) || (a.dist - b.dist));
+}
+
+// Raccourcis de la barre de catégories
+const GROUPS = [
+  { id: 'transports', label: 'Transports', icon: 'bus', layers: ['arrets', 'cyclable', 'velo-parking', 'irve'] },
+  { id: 'ecoles', label: 'Écoles', icon: 'school', layers: ['ecoles'] },
+  { id: 'sante', label: 'Santé', icon: 'heart-pulse', layers: ['dae', 'pharmacies', 'sante'] },
+  { id: 'commerces', label: 'Commerces', icon: 'shopping-bag', layers: ['commerces', 'restos'] },
+  { id: 'loisirs', label: 'Sport et loisirs', icon: 'dumbbell', layers: ['sport', 'jeux'] },
+  { id: 'balades', label: 'Balades', icon: 'trees', layers: ['parcs', 'cavalier', 'patrimoine'] },
+  { id: 'pratique', label: 'Pratique', icon: 'recycle', layers: ['services', 'tri', 'pratique'] },
+  { id: 'urbanisme', label: 'Urbanisme', icon: 'scroll-text', layers: ['plu'] },
+  { id: 'risques', label: 'Risques', icon: 'waves', layers: ['ppri', 'bruit'] },
+  { id: 'prix', label: 'Prix', icon: 'euro', layers: ['dvf'] }
+];
+
 // Identifiant PRIM (SIRI) à partir d'un identifiant d'arrêt IDFM
 function monitoringRef(stopId) {
   const m = String(stopId).match(/monomodalStopPlace:(\d+)/);
@@ -391,4 +445,4 @@ function monitoringRef(stopId) {
   return n ? `STIF:StopPoint:Q:${n[1]}:` : null;
 }
 
-if (typeof module !== 'undefined') module.exports = { ML, API, LAYERS, loadLayer, commune, Q, fc };
+if (typeof module !== 'undefined') module.exports = { ML, API, LAYERS, GROUPS, loadLayer, commune, Q, fc, classerParcelles };
