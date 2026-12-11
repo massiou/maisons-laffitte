@@ -1,5 +1,5 @@
 {
- "genere_le": "2026-12-11T14:49:11.808Z",
+ "genere_le": "2026-12-11T16:09:40.698Z",
  "couches": {
   "commune": {
    "objets": 1
@@ -18,6 +18,9 @@
   },
   "iris": {
    "objets": 10
+  },
+  "permis": {
+   "objets": 62
   },
   "arrets": {
    "objets": 33
