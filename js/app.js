@@ -465,7 +465,8 @@ async function renderAddress(el, lon, lat, label, opt) {
   h += `<div class="card"><h3>${bub('shield-alert' in ICONS ? 'shield-alert' : 'waves', '#1f6fb2', true)}Risques</h3>`;
   if (r) {
     h += risques.length ? '<dl class="kv">' + risques.map(x => {
-      const fort = /existant|moyen|fort|élevé|significatif/i.test((x.libelleStatutAdresse || '') + ' ' + (x.libelleStatutCommune || ''));
+      const st = x.libelleStatutAdresse || x.libelleStatutCommune || '';
+      const fort = /existant|moyen|fort|élevé|significatif/i.test(st) && !/non connu|faible/i.test(st);
       return `<dt>${fort ? '<span style="color:var(--warn)">●</span> ' : ''}${esc(x.libelle)}</dt><dd>${esc(statut(x.libelleStatutAdresse || x.libelleStatutCommune))}</dd>`;
     }).join('') + '</dl>' : '<span class="pill ok">Aucun risque recensé à cette adresse</span>';
     if (safeUrl(r.url)) h += `<p class="note"><a href="${esc(r.url)}" target="_blank" rel="noopener">Rapport complet sur Géorisques</a></p>`;
