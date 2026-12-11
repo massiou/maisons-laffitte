@@ -2,68 +2,48 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Maisons-Laffitte en cartes</title>
-<meta name="description" content="Carte de Maisons-Laffitte construite à partir des données publiques ouvertes : transports, écoles, défibrillateurs, urbanisme, risques, commerces, et une fiche complète pour chaque adresse.">
+<meta name="description" content="La carte de Maisons-Laffitte construite à partir des données publiques ouvertes : transports, écoles, défibrillateurs, urbanisme, risques, commerces, et une fiche complète pour chaque adresse.">
+<meta name="theme-color" content="#12355b">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&family=Public+Sans:wght@400;500;600&display=swap">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<header class="top">
-  <a class="brand" href="./" aria-label="Accueil">
-    <svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#fff"/><path d="M6 27c5-3 9-3 14 0s9 3 14 0" stroke="#12355b" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M13 22V12l7-5 7 5v10" fill="#d0202f"/><rect x="18" y="15" width="4" height="7" fill="#fff"/></svg>
-    <span><b>Maisons-Laffitte</b> en cartes</span>
-  </a>
-  <form class="search" id="search" role="search" autocomplete="off">
-    <label for="q" class="sr">Rechercher une adresse</label>
-    <input id="q" type="search" placeholder="Votre adresse, une rue, un lieu…" aria-autocomplete="list" aria-controls="sugg">
-    <ul id="sugg" role="listbox" hidden></ul>
+<div id="map" role="region" aria-label="Carte de Maisons-Laffitte"></div>
+
+<header class="omni">
+  <form class="searchbox" id="search" role="search" autocomplete="off">
+    <a class="logo" href="./" aria-label="Accueil">
+      <svg viewBox="0 0 40 40" width="30" height="30" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#12355b"/><path d="M8 27c4-3 8-3 12 0s8 3 12 0" stroke="#7fb4e6" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M13 22V13l7-5 7 5v9z" fill="#fff"/><rect x="18" y="15.5" width="4" height="6.5" rx="1" fill="#d0202f"/></svg>
+    </a>
+    <label for="q" class="sr">Rechercher une adresse ou un lieu</label>
+    <input id="q" type="search" placeholder="Rechercher une adresse, un lieu…" aria-autocomplete="list" aria-controls="sugg" enterkeyhint="search">
+    <button type="button" class="icbtn" id="clear" aria-label="Effacer" hidden></button>
   </form>
+  <ul id="sugg" class="sugg" role="listbox" hidden></ul>
 </header>
+<nav class="chips" id="chips" aria-label="Catégories"></nav>
 
-<main class="app">
-  <aside class="panel" id="panel">
-    <nav class="tabs" role="tablist">
-      <button role="tab" id="t-couches" aria-controls="p-couches" aria-selected="true">Carte</button>
-      <button role="tab" id="t-adresse" aria-controls="p-adresse" aria-selected="false">Mon adresse</button>
-      <button role="tab" id="t-direct" aria-controls="p-direct" aria-selected="false">En direct</button>
-      <button role="tab" id="t-donnees" aria-controls="p-donnees" aria-selected="false">Données</button>
-    </nav>
+<aside class="sheet" id="sheet" aria-label="Panneau d'informations">
+  <div class="grab" id="grab" role="button" tabindex="0" aria-label="Agrandir ou réduire le panneau"><span></span></div>
+  <div class="sheet-head" id="sheethead"></div>
+  <div class="sheet-body" id="view"></div>
+</aside>
+<button class="reopen" id="reopen" type="button" hidden></button>
 
-    <section role="tabpanel" id="p-couches" aria-labelledby="t-couches">
-      <div class="fonds" role="group" aria-label="Fond de carte">
-        <button type="button" data-fond="plan" aria-pressed="true">Plan IGN</button>
-        <button type="button" data-fond="photo" aria-pressed="false">Photo aérienne</button>
-        <label class="chk"><input type="checkbox" id="cadastre"> Cadastre</label>
-      </div>
-      <div id="layers"></div>
-    </section>
-
-    <section role="tabpanel" id="p-adresse" aria-labelledby="t-adresse" hidden>
-      <div id="fiche" class="fiche">
-        <h2>Tout sur une adresse</h2>
-        <p class="muted">Tapez une adresse dans la barre de recherche ou cliquez sur la carte. Vous verrez la zone du PLU, les risques, la parcelle, et les écoles, arrêts, défibrillateurs et pharmacies les plus proches.</p>
-      </div>
-    </section>
-
-    <section role="tabpanel" id="p-direct" aria-labelledby="t-direct" hidden>
-      <div id="direct"></div>
-    </section>
-
-    <section role="tabpanel" id="p-donnees" aria-labelledby="t-donnees" hidden>
-      <div id="donnees"></div>
-    </section>
-  </aside>
-
-  <div class="mapwrap">
-    <div id="map" role="region" aria-label="Carte de Maisons-Laffitte"></div>
-    <div id="toast" role="status" aria-live="polite" hidden></div>
-  </div>
-</main>
+<div class="fabs">
+  <button class="fab" id="locate" type="button" aria-label="Ma position" title="Ma position"></button>
+  <button class="fab" id="basemap" type="button" aria-label="Photo aérienne" title="Photo aérienne"></button>
+</div>
+<div id="tip" class="tip" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="js/icons.js"></script>
 <script src="js/data.js"></script>
 <script src="js/app.js"></script>
 </body>

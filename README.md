@@ -4,7 +4,9 @@ Un site cartographique pour les habitants de Maisons-Laffitte (78), construit un
 
 ## Ce que fait le site
 
-- **Carte** : 25 couches classées par thème, sur fond Plan IGN ou photo aérienne, avec le cadastre en option.
+L'interface suit le modèle des applis de cartographie : carte plein écran, recherche et catégories en haut, panneau coulissant à gauche. Sur mobile, ce panneau devient une feuille qu'on fait glisser vers le haut. Chaque lieu a son pictogramme, et un clic ouvre sa fiche avec un lien d'itinéraire.
+
+- **Carte** : 25 couches classées par thème, activables d'un geste depuis la barre de catégories, sur fond Plan IGN ou photo aérienne, avec le cadastre en option.
   - Urbanisme : zonage du PLU, zone inondable (PPRI) et anciennes carrières, monuments et sites protégés, secteurs bruyants, quartiers IRIS.
   - Se déplacer : arrêts de bus et gares, aménagements cyclables, pistes cavalières, stationnement vélo, bornes de recharge.
   - Santé et urgences : défibrillateurs, pharmacies, médecins.
@@ -13,14 +15,22 @@ Un site cartographique pour les habitants de Maisons-Laffitte (78), construit un
   - Nature et patrimoine : parcs et jardins, patrimoine.
   - Logement (après collecte) : prix au m² par section cadastrale, accidents de la route.
 - **Mon adresse** : on tape une adresse ou on clique sur la carte, et on obtient une fiche avec :
-  - la parcelle et la zone du PLU, avec le lien vers son règlement ;
+  - la parcelle, tracée en rouge sur la carte, et la zone du PLU, avec le lien vers son règlement ;
   - le PPRI, les protections patrimoniales et les secteurs bruyants ;
   - les risques à l'adresse (Géorisques) ;
   - les écoles, l'arrêt, le défibrillateur, la pharmacie et la borne les plus proches ;
   - le prix médian du secteur ;
-  - la zone accessible en 10 ou 20 minutes à pied.
-- **En direct** : niveau de la Seine (Hub'Eau), dernier contrôle de l'eau du robinet, prochains départs en temps réel (avec une clé PRIM).
-- **Données** : la liste de chaque source, avec sa licence et le nombre d'objets chargés.
+  - la zone accessible en 5, 10 ou 15 minutes à pied.
+- **En direct** (sur l'accueil du panneau) : niveau de la Seine (Hub'Eau), dernier contrôle de l'eau du robinet, prochains départs en temps réel (avec une clé PRIM).
+- **Sources des données** : la liste de chaque source, avec sa licence et le nombre d'objets chargés.
+
+### Comment la parcelle d'une adresse est trouvée
+
+La Base Adresse Nationale peut rattacher une adresse à sa parcelle. Quand elle le fait, le site utilise ce lien. À Maisons-Laffitte, aucun lien n'est renseigné.
+
+Le site part alors du point d'entrée de l'adresse. Ce point tombe souvent sur la voie : une rue, qui n'est pas cadastrée, ou une avenue du Parc, qui est elle-même une très grande parcelle. Le site écarte donc les parcelles de voirie et les bandes de terrain (formes très allongées, ou moins de 50 m²), puis retient la parcelle la plus proche de l'entrée. Les deux suivantes sont proposées en un clic, et le contour retenu est tracé sur la carte pour vérification. Quand on touche la carte, c'est la parcelle sous le doigt qui est retenue.
+
+Icônes : [Lucide](https://lucide.dev) (licence ISC), intégrées dans `js/icons.js`.
 
 ## Lancer le site sur son ordinateur
 
@@ -112,6 +122,7 @@ Les commerces, parcs, aires de jeux et toilettes viennent d'OpenStreetMap : chac
 ```
 index.html              page unique
 css/style.css           styles (clair et sombre, mobile d'abord)
+js/icons.js             icônes Lucide intégrées
 js/data.js              sources, catalogue des couches, appels aux API (sans DOM, réutilisé par Node)
 js/app.js               carte MapLibre, panneau, fiche adresse, direct
 scripts/snapshot.mjs    fige les couches dans data/
