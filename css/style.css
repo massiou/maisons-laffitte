@@ -123,6 +123,8 @@ a:hover { text-decoration: underline; }
 .card h3 .bub { width: 30px; height: 30px; }
 .bub { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--c, var(--seine)); color: #fff; flex: none; }
 .bub.soft { background: color-mix(in srgb, var(--c, var(--seine)) 14%, transparent); color: var(--c, var(--seine)); }
+:root.dark .bub.soft { background: color-mix(in srgb, var(--c, var(--seine)) 38%, #1a232e); color: color-mix(in srgb, var(--c, var(--seine)) 35%, #ffffff); }
+:root.dark .chip .ic { color: color-mix(in srgb, var(--c) 45%, #ffffff); }
 .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .tile { display: flex; align-items: center; gap: 10px; padding: 11px; border: 0; border-radius: 16px; background: var(--card); text-align: left; font-weight: 600; font-size: 14px; transition: transform .15s var(--ease), background .2s; }
 .tile:hover { transform: translateY(-1px); background: var(--hover); }
