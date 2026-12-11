@@ -38,7 +38,9 @@ Il faut passer par un petit serveur local : en ouvrant `index.html` directement 
 2. Dans *Settings > Pages*, choisissez *Source : GitHub Actions*.
 3. Dans l'onglet *Actions*, lancez « Collecte des données et publication ».
 
-Le workflow tourne ensuite chaque lundi. Après une modification du code, relancez-le à la main depuis l'onglet *Actions* pour republier le site. Il fige toutes les couches dans `data/` avec `scripts/snapshot.mjs`, calcule les couches lourdes avec `scripts/collecte.py`, enregistre le résultat, puis publie le site.
+Le workflow tourne ensuite chaque lundi. Après une modification du code, relancez-le à la main depuis l'onglet *Actions* pour republier le site. Décochez « Recollecter les données » pour republier en une minute, sans refaire la collecte.
+
+Pendant la collecte, les données OpenStreetMap viennent de l'extrait Île-de-France de Geofabrik, traité avec osmium. Les serveurs Overpass refusent souvent les machines de GitHub. Si l'extrait n'est pas disponible, la collecte se rabat sur Overpass. Il fige toutes les couches dans `data/` avec `scripts/snapshot.mjs`, calcule les couches lourdes avec `scripts/collecte.py`, enregistre le résultat, puis publie le site.
 
 Pour lancer la collecte à la main :
 
