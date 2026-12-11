@@ -1,0 +1,16 @@
+{
+  "_lisez_moi": "Modèle à recopier dans data/collecte.json, avec les vrais secteurs de l'agglomération. Les secteurs, rues et jours ci-dessous sont des EXEMPLES FICTIFS : ne pas publier tels quels.",
+  "source": "Calendrier de collecte de la Communauté d'agglomération Saint Germain Boucles de Seine",
+  "maj": "2026-12-11",
+  "secteurs": [
+    {
+      "nom": "Exemple A",
+      "rues": ["Avenue Exemple", "Rue du Modèle"],
+      "collectes": [
+        { "type": "Ordures ménagères", "jours": ["lundi", "jeudi"], "heure": "à partir de 6 h" },
+        { "type": "Emballages et papiers", "jours": ["mercredi"] },
+        { "type": "Encombrants", "mensuel": { "rang": 3, "jour": "jeudi" }, "regle": "3e jeudi du mois" }
+      ]
+    }
+  ]
+}
