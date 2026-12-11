@@ -14,6 +14,9 @@ const API = {
   edu: 'https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-annuaire-education/records',
   sport: 'https://equipements.sports.gouv.fr/api/explore/v2.1/catalog/datasets/data-es/records',
   idfm: 'https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/arrets-lignes/records',
+  idfmArrets: 'https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/arrets/records',
+  cadastre: 'https://cadastre.data.gouv.fr/bundler/cadastre-etalab/communes',
+  osmNotes: 'https://api.openstreetmap.org/api/0.6/notes.json',
   prim: 'https://prim.iledefrance-mobilites.fr/marketplace',
   overpass: [
     'https://overpass-api.de/api/interpreter',
@@ -25,6 +28,11 @@ const API = {
 // Ressources data.gouv.fr interrogées via l'API tabulaire
 const RES = {
   dae: 'edb6a9e1-2f16-4bbf-99e7-c3eb6b90794c',   // Géo'DAE, base nationale des défibrillateurs
+  // Sitadel (SDES) : listes des autorisations d'urbanisme, interrogeables par commune
+  permisLogements: '65a9e264-7a20-46a9-9d98-66becb817bc3',
+  permisLocaux: '8f23d65f-7142-4ac5-94c1-077b028255bf',
+  permisDemolir: '8f73cf2d-7bc4-4b5a-b912-718d6991f0a0',
+  permisAmenager: '9db13a09-72a9-4871-b430-13872b4890b3',
   irve: 'eb76d20a-8501-400e-b336-d85724de5435'   // Fichier consolidé des bornes de recharge
 };
 
@@ -232,11 +240,48 @@ const LAYERS = [
     live: async () => getJSON(`${API.geopf}/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=STATISTICALUNITS.IRISGE:iris_ge&outputFormat=application/json&CQL_FILTER=code_insee=%27${ML.insee}%27`),
     popup: p => [p.nom_iris || 'Quartier', [['Code IRIS', p.code_iris], ['Habitants', p.population], ['Part des moins de 15 ans', p.part_0_14 ? p.part_0_14 + ' %' : ''], ['Part des 65 ans et plus', p.part_65p ? p.part_65p + ' %' : '']]] },
 
+  { id: 'permis', icon: 'hammer', theme: 'Urbanisme', label: 'Permis délivrés (3 ans)', type: 'circle', color: '#b45309',
+    src: 'Sitadel (SDES), listes des autorisations d’urbanisme', url: 'https://www.data.gouv.fr/datasets/liste-des-permis-de-construire-et-autres-autorisations-durbanisme/', lic: 'Licence Ouverte', hours: 24 * 7,
+    live: async () => {
+      const depuis = new Date(Date.now() - 3 * 365 * 864e5).toISOString().slice(0, 10);
+      const filtre = `COMM__exact=${ML.insee}&DATE_REELLE_AUTORISATION__greater=${depuis}&DATE_REELLE_AUTORISATION__sort=desc`;
+      const sources = [['logements', RES.permisLogements], ['locaux', RES.permisLocaux], ['demolir', RES.permisDemolir], ['amenager', RES.permisAmenager]];
+      const lots = await Promise.all(sources.map(([k, rid]) => tabularAll(rid, filtre).then(rows => rows.map(r => ({ k, r }))).catch(() => [])));
+      const parcelles = await getJSON(`${API.cadastre}/${ML.insee}/geojson/parcelles`);
+      const idx = {};
+      for (const f of parcelles.features) idx[f.properties.id] = f;
+      const etats = { 2: 'Autorisé', 4: 'Annulé', 5: 'Travaux commencés', 6: 'Travaux terminés' };
+      const feats = [];
+      for (const { k, r } of lots.flat()) {
+        const etat = r.ETAT_DAU || r.ETAT_PA || r.ETAT_PD;
+        if (String(etat) === '4') continue;
+        const sec = String(r.SEC_CADASTRE1 || '').trim().padStart(2, '0'), n = String(r.NUM_CADASTRE1 || '').trim().padStart(4, '0');
+        const f = idx[`${ML.insee}000${sec}${n}`];
+        if (!f) continue;
+        const ring = f.geometry.type === 'Polygon' ? f.geometry.coordinates[0] : f.geometry.coordinates[0][0];
+        const c = [ring.reduce((s, x) => s + x[0], 0) / ring.length, ring.reduce((s, x) => s + x[1], 0) / ring.length];
+        const nature = k === 'logements' ? `${r.NB_LGT_TOT_CREES || 0} logement${(+r.NB_LGT_TOT_CREES || 0) > 1 ? 's' : ''} créé${(+r.NB_LGT_TOT_CREES || 0) > 1 ? 's' : ''}`
+          : k === 'locaux' ? `${r.SURF_LOC_CREEE || 0} m² de locaux (hors logement)` : k === 'demolir' ? 'Démolition' : 'Aménagement (lotissement, division…)';
+        feats.push(pt(c[0], c[1], {
+          nom: nature, genre: k, date: r.DATE_REELLE_AUTORISATION, etat: etats[etat] || '',
+          adresse: [r.ADR_NUM_TER, r.ADR_TYPEVOIE_TER, r.ADR_LIBVOIE_TER].filter(x => x && x !== 'null').join(' '),
+          parcelle: `${sec} ${n}`, surface: r.SURF_HAB_CREEE || '', numero: r.NUM_DAU || r.NUM_PA || r.NUM_PD || ''
+        }));
+      }
+      return fc(feats);
+    },
+    popup: p => [p.nom, [['Autorisé le', p.date ? new Date(p.date).toLocaleDateString('fr-FR') : ''], ['État', p.etat], ['Adresse', p.adresse], ['Parcelle', p.parcelle], ['Surface habitable créée', p.surface && +p.surface ? p.surface + ' m²' : ''], ['N° d’autorisation', p.numero]]] },
+
   // --- Se déplacer
   { id: 'arrets', icon: 'bus', theme: 'Se déplacer', label: 'Arrêts de bus et gare', type: 'circle', color: '#12355b', on: true,
     src: 'Île-de-France Mobilités, arrêts et lignes associées', url: 'https://prim.iledefrance-mobilites.fr/fr/jeux-de-donnees/arrets-lignes', lic: 'Licence Mobilités IDFM',
     live: async () => {
-      const rows = await odsAll(API.idfm, `code_insee="${ML.insee}"`);
+      const [rows, accRows] = await Promise.all([
+        odsAll(API.idfm, `code_insee="${ML.insee}"`),
+        odsAll(API.idfmArrets, `arrtown="${ML.nom}"`).catch(() => [])
+      ]);
+      const accById = {};
+      for (const a of accRows) accById[String(a.arrid)] = String(a.arraccessibility);
       const g = {};
       for (const r of rows) {
         const k = r.stop_name;
@@ -245,10 +290,15 @@ const LAYERS = [
         if (!s.ids.includes(r.stop_id)) s.ids.push(r.stop_id);
         s.lignes[r.id] = { id: r.id, nom: r.shortname || r.route_long_name, mode: MODES[r.mode] || r.mode };
       }
-      return fc(Object.values(g).map(s => pt(s.lon / s.n, s.lat / s.n, {
-        nom: s.nom, ids: s.ids.join(','), lignes: JSON.stringify(Object.values(s.lignes)),
-        modes: [...new Set(Object.values(s.lignes).map(l => l.mode))].join(', ')
-      })));
+      return fc(Object.values(g).map(s => {
+        // Accessibilité IDFM : true / partial / false / unknown, par point d'arrêt
+        const vals = s.ids.map(id => accById[(String(id).match(/(\d+)$/) || [])[1]]).filter(Boolean);
+        const access = vals.includes('true') ? 'oui' : vals.includes('partial') ? 'partiel' : vals.includes('false') ? 'non' : '';
+        return pt(s.lon / s.n, s.lat / s.n, {
+          nom: s.nom, ids: s.ids.join(','), lignes: JSON.stringify(Object.values(s.lignes)),
+          modes: [...new Set(Object.values(s.lignes).map(l => l.mode))].join(', '), access
+        });
+      }));
     },
     popup: p => [p.nom, [['Desserte', JSON.parse(p.lignes || '[]').map(l => l.mode + ' ' + l.nom).join(' · ')]]] },
   { id: 'cyclable', icon: 'bike', theme: 'Se déplacer', label: 'Aménagements cyclables', type: 'line', color: '#0f8a5f',
@@ -273,7 +323,7 @@ const LAYERS = [
         if (typeof xy === 'string') { try { xy = JSON.parse(xy); } catch (e) { xy = null; } }
         if (!xy || xy.length < 2) continue;
         const k = r.id_station_itinerance || r.nom_station;
-        const s = g[k] || (g[k] = { nom: r.nom_station, adresse: r.adresse_station, operateur: r.nom_operateur, lon: +xy[0], lat: +xy[1], pdc: 0, kw: 0, gratuit: r.gratuit, horaires: r.horaires });
+        const s = g[k] || (g[k] = { nom: r.nom_station, adresse: r.adresse_station, operateur: r.nom_operateur, lon: +xy[0], lat: +xy[1], pdc: 0, kw: 0, gratuit: r.gratuit, horaires: r.horaires, pmr: r.accessibilite_pmr });
         s.pdc++; s.kw = Math.max(s.kw, num(r.puissance_nominale) || 0);
       }
       return fc(Object.values(g).map(s => pt(s.lon, s.lat, s)));
@@ -381,6 +431,13 @@ const Q = {
   },
   parcelleParId: (idu) => getJSON(`${API.apicarto}/cadastre/parcelle?code_insee=${idu.slice(0, 5)}&section=${idu.slice(8, 10)}&numero=${idu.slice(10, 14)}`),
   banLookup: (cle) => getJSON(`https://plateforme.adresse.data.gouv.fr/lookup/${encodeURIComponent(cle)}`),
+  itineraire: (a, b, profil) => getJSON(`${API.geopf}/navigation/itineraire?resource=bdtopo-osrm&start=${a[0]},${a[1]}&end=${b[0]},${b[1]}&profile=${profil}&optimization=fastest&geometryFormat=geojson&getSteps=false`),
+  noteOSM: async (lon, lat, texte) => {
+    const r = await fetch(API.osmNotes, { method: 'POST', body: new URLSearchParams({ lat: String(lat), lon: String(lon), text: texte }) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  },
+  collecte: () => getJSON('data/collecte.json'),
   gpuPoint: (ep, lon, lat) => gpu(ep, { type: 'Point', coordinates: [lon, lat] }),
   risques: (lon, lat) => getJSON(`${API.georisques}/resultats_rapport_risque?latlon=${lon},${lat}`),
   catnat: () => getJSON(`${API.georisques}/gaspar/catnat?code_insee=${ML.insee}&page_size=50`),
@@ -434,7 +491,142 @@ const GROUPS = [
   { id: 'pratique', label: 'Pratique', icon: 'recycle', layers: ['services', 'tri', 'pratique'] },
   { id: 'urbanisme', label: 'Urbanisme', icon: 'scroll-text', layers: ['plu'] },
   { id: 'risques', label: 'Risques', icon: 'waves', layers: ['ppri', 'bruit'] },
+  { id: 'chantiers', label: 'Permis', icon: 'hammer', layers: ['permis'] },
+  { id: 'fraicheur', label: 'Fraîcheur', icon: 'thermometer-sun', layers: ['parcs', 'pratique'] },
   { id: 'prix', label: 'Prix', icon: 'euro', layers: ['dvf'] }
+];
+
+/* ---------- accessibilité ----------
+ * Renvoie 'oui', 'partiel', 'non' ou '' (non renseigné), quelle que soit la source. */
+function accessibilite(p, layerId) {
+  if (layerId === 'arrets') return p.access || '';
+  if (layerId === 'sport') return p.pmr === true || p.pmr === 'true' ? 'oui' : '';
+  if (layerId === 'irve') { const a = String(p.pmr || ''); return /non accessible/i.test(a) ? 'non' : /réservé|accessible/i.test(a) ? 'oui' : ''; }
+  const w = p.wheelchair;
+  return w === 'yes' || w === 'designated' ? 'oui' : w === 'limited' ? 'partiel' : w === 'no' ? 'non' : '';
+}
+
+/* ---------- horaires d'ouverture OpenStreetMap ----------
+ * Lecteur léger des formats courants : « Mo-Fr 09:00-19:00; Sa 09:00-12:30 », « 24/7 »,
+ * « Tu-Su 10:00-12:30,14:00-19:00 », « Su off ». Renvoie null si le format n'est pas reconnu. */
+const JOURS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const JOURS_FR = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+function lireHoraires(txt) {
+  if (!txt) return null;
+  const s = String(txt).trim();
+  if (s === '24/7') return Array.from({ length: 7 }, () => [[0, 1440]]);
+  const semaine = Array.from({ length: 7 }, () => null);
+  for (let regle of s.split(';')) {
+    regle = regle.trim();
+    if (!regle || /^(PH|SH)\b/.test(regle)) continue;
+    const m = regle.match(/^((?:(?:Mo|Tu|We|Th|Fr|Sa|Su)(?:-(?:Mo|Tu|We|Th|Fr|Sa|Su))?,?)+)?\s*(.*)$/);
+    if (!m) return null;
+    let jours = [1, 2, 3, 4, 5, 6, 0];
+    if (m[1]) {
+      jours = [];
+      for (const part of m[1].split(',').filter(Boolean)) {
+        const [a, b] = part.split('-').map(d => JOURS.indexOf(d));
+        if (b === undefined) jours.push(a);
+        else for (let d = a; ; d = (d + 1) % 7) { jours.push(d); if (d === b) break; }
+      }
+    }
+    const reste = m[2].replace(/,?\s*PH\s+(off|closed)/i, '').trim();
+    let plages = [];
+    if (/^(off|closed)$/i.test(reste)) plages = [];
+    else {
+      for (const t of reste.split(',')) {
+        const h = t.trim().match(/^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})\+?$/);
+        if (!h) return null;
+        const a = +h[1] * 60 + +h[2]; let b = +h[3] * 60 + +h[4];
+        if (b <= a) b += 1440;
+        plages.push([a, b]);
+      }
+    }
+    for (const d of jours) semaine[d] = plages;
+  }
+  return semaine.map(x => x || []);
+}
+// État à un instant donné : { ouvert, texte } ou null
+function etatOuverture(txt, now) {
+  const sem = lireHoraires(txt);
+  if (!sem) return null;
+  now = now || new Date();
+  const d = now.getDay(), min = now.getHours() * 60 + now.getMinutes();
+  const hhmm = x => `${String(Math.floor((x % 1440) / 60)).padStart(2, '0')}h${String(x % 60).padStart(2, '0')}`;
+  const veille = sem[(d + 6) % 7].find(([a, b]) => b > 1440 && min < b - 1440);
+  if (veille) return { ouvert: true, texte: `Ouvert · ferme à ${hhmm(veille[1])}` };
+  const p = sem[d].find(([a, b]) => min >= a && min < b);
+  if (p) return { ouvert: true, texte: p[1] - p[0] >= 1440 ? 'Ouvert 24 h/24' : `Ouvert · ferme à ${hhmm(p[1])}` };
+  for (let k = 0; k < 7; k++) {
+    const jour = (d + k) % 7;
+    const next = sem[jour].filter(([a]) => k > 0 || a > min).sort((x, y) => x[0] - y[0])[0];
+    if (next) return { ouvert: false, texte: `Fermé · ouvre ${k === 0 ? 'à' : k === 1 ? 'demain à' : JOURS_FR[jour] + ' à'} ${hhmm(next[0])}` };
+  }
+  return { ouvert: false, texte: 'Fermé' };
+}
+
+/* ---------- recherche par catégorie ---------- */
+const CATEGORIES = [
+  { re: /boulang|pain/, label: 'Boulangeries', layer: 'commerces', pick: p => /bakery|pastry/.test(p.shop) },
+  { re: /pharma/, label: 'Pharmacies', layer: 'pharmacies', pick: () => true },
+  { re: /m[ée]decin|docteur|g[ée]n[ée]raliste|cabinet m/, label: 'Médecins', layer: 'sante', pick: p => p.amenity === 'doctors' || p.healthcare === 'doctor' },
+  { re: /dentist/, label: 'Dentistes', layer: 'sante', pick: p => p.amenity === 'dentist' || p.healthcare === 'dentist' },
+  { re: /kin[ée]|infirmi|psy|ost[ée]o|sant[ée]/, label: 'Professionnels de santé', layer: 'sante', pick: () => true },
+  { re: /d[ée]fibril|\bdae\b|cardiaque/, label: 'Défibrillateurs', layer: 'dae', pick: () => true },
+  { re: /[ée]cole|maternelle|primaire/, label: 'Écoles', layer: 'ecoles', pick: p => p.type === 'Ecole' },
+  { re: /coll[èe]ge/, label: 'Collèges', layer: 'ecoles', pick: p => /Coll/.test(p.type) },
+  { re: /lyc[ée]e/, label: 'Lycées', layer: 'ecoles', pick: p => /Lyc/.test(p.type) },
+  { re: /piscine|natation|bassin/, label: 'Piscines', layer: 'sport', pick: p => /natation|bassin/i.test(p.type + ' ' + p.famille) },
+  { re: /tennis/, label: 'Courts de tennis', layer: 'sport', pick: p => /tennis/i.test(p.type) },
+  { re: /foot|stade|terrain/, label: 'Terrains de sport', layer: 'sport', pick: p => /terrain|stade|football/i.test(p.type + ' ' + p.famille) },
+  { re: /sport|gymnase|salle de sport/, label: 'Équipements sportifs', layer: 'sport', pick: () => true },
+  { re: /aire de jeu|jeux|toboggan/, label: 'Aires de jeux', layer: 'jeux', pick: () => true },
+  { re: /borne|recharge|[ée]lectrique/, label: 'Bornes de recharge', layer: 'irve', pick: () => true },
+  { re: /\bbus\b|arr[êe]t|gare|\brer\b|train/, label: 'Arrêts et gare', layer: 'arrets', pick: () => true },
+  { re: /restau|resto|pizz|sushi|cr[êe]pe/, label: 'Restaurants', layer: 'restos', pick: p => /restaurant|fast_food/.test(p.amenity) },
+  { re: /caf[ée]|\bbar\b|brasserie/, label: 'Cafés et bars', layer: 'restos', pick: p => /cafe|bar|pub/.test(p.amenity) },
+  { re: /supermarch|[ée]picerie|courses|alimentation/, label: 'Alimentation', layer: 'commerces', pick: p => /supermarket|convenience|greengrocer|deli|butcher|cheese|wine|organic/.test(p.shop) },
+  { re: /boucher|charcut/, label: 'Boucheries', layer: 'commerces', pick: p => /butcher/.test(p.shop) },
+  { re: /coiff/, label: 'Coiffeurs', layer: 'commerces', pick: p => /hairdresser/.test(p.shop) },
+  { re: /fleur/, label: 'Fleuristes', layer: 'commerces', pick: p => /florist/.test(p.shop) },
+  { re: /optic|lunette/, label: 'Opticiens', layer: 'commerces', pick: p => /optician/.test(p.shop) },
+  { re: /librair|livre/, label: 'Librairies', layer: 'commerces', pick: p => /books/.test(p.shop) },
+  { re: /commerce|magasin|boutique/, label: 'Commerces', layer: 'commerces', pick: () => true },
+  { re: /poste/, label: 'Bureaux de poste', layer: 'services', pick: p => p.amenity === 'post_office' },
+  { re: /mairie/, label: 'Mairie', layer: 'services', pick: p => p.amenity === 'townhall' },
+  { re: /biblioth|m[ée]diath/, label: 'Bibliothèques', layer: 'services', pick: p => p.amenity === 'library' },
+  { re: /police|gendarmerie/, label: 'Police', layer: 'services', pick: p => p.amenity === 'police' },
+  { re: /cin[ée]ma|th[ée][âa]tre|culture/, label: 'Culture', layer: 'services', pick: p => /cinema|theatre|arts_centre/.test(p.amenity) },
+  { re: /toilette|wc/, label: 'Toilettes publiques', layer: 'pratique', pick: p => p.amenity === 'toilets' },
+  { re: /fontaine|eau potable/, label: 'Points d’eau', layer: 'pratique', pick: p => p.amenity === 'drinking_water' },
+  { re: /tri|recycl|verre|conteneur|d[ée]chet/, label: 'Points de tri', layer: 'tri', pick: () => true },
+  { re: /v[ée]lo|parking v/, label: 'Stationnement vélo', layer: 'velo-parking', pick: () => true },
+  { re: /patrimoine|monument|ch[âa]teau|histoire/, label: 'Patrimoine', layer: 'patrimoine', pick: () => true }
+];
+
+/* ---------- balades guidées ---------- */
+const BALADES = [
+  { id: 'chateau-parc', titre: 'Du château au Parc', duree: '1 h 15', resume: 'Le château de Mansart, puis les grandes avenues du Parc loti par Jacques Laffitte, jusqu’à la place Napoléon.',
+    etapes: [
+      { nom: 'Château de Maisons', ll: [2.15390, 48.94722], texte: 'Construit au XVIIe siècle par François Mansart pour René de Longueil. Le château est un monument national, ouvert à la visite.' },
+      { nom: 'Ancienne église', ll: [2.15246, 48.94646], texte: 'L’ancienne église du village, aujourd’hui protégée au titre des monuments historiques.' },
+      { nom: 'Place Wagram', ll: [2.15302, 48.95204], texte: 'Entrée dans le Parc : au XIXe siècle, Jacques Laffitte fait lotir le domaine du château et trace ce réseau d’avenues en étoile.' },
+      { nom: 'Place Napoléon', ll: [2.15484, 48.96079], texte: 'Le grand rond-point central du Parc. Les avenues bordées d’allées cavalières rappellent la vocation hippique de la ville.' }
+    ] },
+  { id: 'centre-seine', titre: 'Le centre et la Seine', duree: '50 min', resume: 'De la gare au cœur de la ville, puis les bords de Seine jusqu’au château.',
+    etapes: [
+      { nom: 'Gare de Maisons-Laffitte', ll: [2.14420, 48.94578], texte: 'Desservie par le RER A et la ligne L.' },
+      { nom: 'Église Saint-Nicolas', ll: [2.14529, 48.94874], texte: 'Église néogothique construite entre 1867 et 1872.' },
+      { nom: 'Mairie', ll: [2.14483, 48.94610], texte: 'L’hôtel de ville, avenue de Longueil.' },
+      { nom: 'Château de Maisons', ll: [2.15390, 48.94722], texte: 'Le château domine la Seine ; le parc mène vers les berges.' }
+    ] },
+  { id: 'hippodrome', titre: 'Cité du cheval', duree: '1 h 30', resume: 'Les allées cavalières du Parc jusqu’à l’hippodrome, au bord de la Seine.',
+    etapes: [
+      { nom: 'Place Marine', ll: [2.14400, 48.95268], texte: 'Point de départ dans le Parc, au milieu des avenues et de leurs pistes réservées aux chevaux.' },
+      { nom: 'Place Napoléon', ll: [2.15484, 48.96079], texte: 'Au cœur du Parc, les écuries d’entraînement se succèdent le long des avenues.' },
+      { nom: 'Square Le Kain', ll: [2.16727, 48.96041], texte: 'Vers l’est, les avenues descendent vers la Seine.' },
+      { nom: 'Hippodrome', ll: [2.16993, 48.95522], texte: 'L’hippodrome longe la Seine, au bout du Parc.' }
+    ] }
 ];
 
 // Identifiant PRIM (SIRI) à partir d'un identifiant d'arrêt IDFM
@@ -445,4 +637,4 @@ function monitoringRef(stopId) {
   return n ? `STIF:StopPoint:Q:${n[1]}:` : null;
 }
 
-if (typeof module !== 'undefined') module.exports = { ML, API, LAYERS, GROUPS, loadLayer, commune, Q, fc, classerParcelles };
+if (typeof module !== 'undefined') module.exports = { ML, API, LAYERS, GROUPS, loadLayer, commune, Q, fc, classerParcelles, lireHoraires, etatOuverture, accessibilite, CATEGORIES, BALADES };

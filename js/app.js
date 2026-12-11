@@ -64,6 +64,47 @@ const overlay = { fill: [], line: [], point: [] };
 const LAYER_IDS = L => L.type === 'fill' ? [L.id + '-f', L.id + '-l'] : [L.id + (L.type === 'line' ? '-l' : '-s')];
 const interactive = () => [...overlay.point, ...overlay.line, ...overlay.fill].filter(id => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none');
 
+/* ---------- filtres : accessible en fauteuil, ouvert maintenant ---------- */
+const filters = { pmr: false, ouvert: false };
+const PMR_LAYERS = ['arrets', 'sport', 'irve', 'pharmacies', 'sante', 'commerces', 'restos', 'services', 'pratique', 'jeux'];
+const OPEN_LAYERS = ['pharmacies', 'sante', 'commerces', 'restos', 'services'];
+function filtered(L, data) {
+  if (L.type !== 'circle' || (!filters.pmr && !filters.ouvert)) return data;
+  const now = new Date();
+  return fc(data.features.filter(f => {
+    const p = f.properties;
+    if (filters.pmr && PMR_LAYERS.includes(L.id) && !/oui|partiel/.test(accessibilite(p, L.id))) return false;
+    if (filters.ouvert && OPEN_LAYERS.includes(L.id)) { const e = etatOuverture(p.opening_hours, now); if (!e || !e.ouvert) return false; }
+    return true;
+  }));
+}
+function applyFilters() {
+  let n = 0;
+  for (const L of LAYERS) {
+    const s = state[L.id];
+    if (!s || !s.data || !map.getSource(L.id)) continue;
+    const d = filtered(L, s.data);
+    map.getSource(L.id).setData(d);
+    if (s.on && L.type === 'circle') n += d.features.length;
+  }
+  return n;
+}
+let openTimer = null;
+async function toggleFilter(k) {
+  filters[k] = !filters[k];
+  refreshUI();
+  const need = k === 'ouvert' ? OPEN_LAYERS : PMR_LAYERS;
+  if (filters[k] && !need.some(id => (state[id] || {}).on)) {
+    // rien d'affiché qui soit concerné : on montre les lieux utiles
+    await Promise.all((k === 'ouvert' ? ['pharmacies', 'commerces', 'restos'] : ['arrets', 'pharmacies', 'commerces']).map(id => setLayer(L_(id), true, true)));
+  }
+  const n = applyFilters();
+  clearInterval(openTimer);
+  if (filters.ouvert) openTimer = setInterval(applyFilters, 60000);
+  if (filters[k]) toast(k === 'ouvert' ? `${n} lieux affichés : seuls les lieux ouverts en ce moment, d’après leurs horaires OpenStreetMap.` : `${n} lieux affichés : accessibles en fauteuil, totalement ou en partie, quand l’information existe.`, 4500);
+  else toast(k === 'ouvert' ? 'Filtre « ouvert maintenant » retiré' : 'Filtre « accessible » retiré', 1800);
+}
+
 // Pictogrammes ronds dessinés une fois, à partir des icônes Lucide
 const iconDone = {};
 function makeIcon(id, color, name) {
@@ -93,7 +134,7 @@ async function addToMap(L, data) {
     if (L.id === 'arrets') await makeIcon('ic-arrets-train', '#d0202f', 'train-front');
   }
   if (map.getSource(L.id)) return;
-  map.addSource(L.id, { type: 'geojson', data });
+  map.addSource(L.id, { type: 'geojson', data: filtered(L, data) });
   if (L.type === 'fill') {
     const b = beforeFor('fill');
     map.addLayer({ id: L.id + '-f', type: 'fill', source: L.id, paint: { 'fill-color': L.fillColor || L.color, 'fill-opacity': L.opacity ?? 0.25 } }, b);
@@ -135,7 +176,8 @@ async function setLayer(L, on, quiet) {
 /* ---------- catégories ---------- */
 const groupOn = g => g.layers.every(id => (state[id] || {}).on);
 function renderChips() {
-  $('#chips').innerHTML = GROUPS.map(g => {
+  $('#chips').innerHTML = `<button class="chip filt" type="button" data-f="pmr" aria-pressed="${filters.pmr}" style="--c:#1d4ed8">${icon('accessibility', 17)}Accessible</button>
+    <button class="chip filt" type="button" data-f="ouvert" aria-pressed="${filters.ouvert}" style="--c:#0f7a55">${icon('clock', 17)}Ouvert maintenant</button><span class="chipsep"></span>` + GROUPS.map(g => {
     const c = L_(g.layers[0]).color;
     return `<button class="chip" type="button" data-g="${g.id}" style="--c:${esc(c)}" aria-pressed="${groupOn(g)}">${icon(g.icon, 17)}${esc(g.label)}</button>`;
   }).join('');
@@ -146,8 +188,12 @@ function toggleGroup(id) {
   g.layers.forEach(l => setLayer(L_(l), on));
   if (on) toast(g.label + ' affichés sur la carte', 1800);
 }
-$('#chips').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) toggleGroup(b.dataset.g); });
+$('#chips').addEventListener('click', e => {
+  const b = e.target.closest('[data-g]'); if (b) toggleGroup(b.dataset.g);
+  const f = e.target.closest('[data-f]'); if (f) toggleFilter(f.dataset.f);
+});
 function refreshUI() {
+  document.querySelectorAll('[data-f]').forEach(b => b.setAttribute('aria-pressed', !!filters[b.dataset.f]));
   document.querySelectorAll('[data-g]').forEach(b => {
     const g = GROUPS.find(x => x.id === b.dataset.g);
     b.setAttribute('aria-pressed', groupOn(g));
@@ -263,6 +309,9 @@ const HOME = { title: 'Maisons-Laffitte', render(el) {
     <div class="sec">Explorer</div>
     <div class="tiles">${GROUPS.map(g => `<button class="tile" type="button" data-g="${g.id}" style="--c:${esc(L_(g.layers[0]).color)}" aria-pressed="${groupOn(g)}">${bub(g.icon, L_(g.layers[0]).color)}${esc(g.label)}</button>`).join('')}
       <button class="tile" type="button" id="alllayers" style="--c:#12355b">${bub('layers', '#12355b', true)}Toutes les couches</button></div>
+    <div class="sec">Balades guidées</div>
+    <div class="card"><ul class="list" id="balades">${BALADES.map(b => `<li><button type="button" data-b="${b.id}">${bub('footprints', '#0f8a5f')}<span class="t"><b>${esc(b.titre)}</b><small>${esc(b.duree)} · ${b.etapes.length} étapes</small></span>${icon('chevron-right', 18)}</button></li>`).join('')}
+      <li><button type="button" id="go1950">${bub('history', '#7a5c3e')}<span class="t"><b>La ville en 1950</b><small>Comparer les photos aériennes d’hier et d’aujourd’hui</small></span>${icon('chevron-right', 18)}</button></li></ul></div>
     <div class="sec">En direct</div>
     <div id="live"></div>
     <div class="sec">À propos</div>
@@ -270,6 +319,11 @@ const HOME = { title: 'Maisons-Laffitte', render(el) {
     <p class="foot">Données : IGN, Géoportail de l’urbanisme, Géorisques, Île-de-France Mobilités, Éducation nationale, ministère des Sports, Géo’DAE, Hub’Eau, DVF, INSEE, © contributeurs OpenStreetMap. Icônes Lucide.</p>`;
   el.querySelector('.tiles').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) toggleGroup(b.dataset.g); });
   $('#alllayers').addEventListener('click', () => show(LAYERS_VIEW, { snap: 'full' }));
+  $('#balades').addEventListener('click', e => {
+    const b = e.target.closest('[data-b]');
+    if (b) { const x = BALADES.find(y => y.id === b.dataset.b); setHash('balade-' + x.id); show(baladeView(x), { snap: 'half' }); }
+    if (e.target.closest('#go1950')) { if (!map2) toggleCompare(); if (mobile()) snap('peek'); }
+  });
   $('#gosrc').addEventListener('click', () => show(SOURCES_VIEW, { snap: 'full' }));
   commune().then(c => {
     const p = c.features[0].properties, st = document.getElementById('stats');
@@ -315,22 +369,100 @@ function placeView(f, L, at) {
   const ll = f.geometry.type === 'Point' ? f.geometry.coordinates : at;
   const [title, rows] = L.popup(p);
   select(ll);
+  const hash = 'lieu-' + L.id + '@' + ll[0].toFixed(5) + ',' + ll[1].toFixed(5);
   return { title: L.label, render(el) {
+    setHash(hash);
     const rws = rows.filter(([, v]) => v !== '' && v !== null && v !== undefined && !(typeof v === 'number' && isNaN(v)));
+    const ouv = p.opening_hours ? etatOuverture(p.opening_hours) : null;
+    const acc = accessibilite(p, L.id);
+    const accTxt = { oui: 'Accessible en fauteuil', partiel: 'Accès partiel en fauteuil', non: 'Non accessible en fauteuil' }[acc];
     el.innerHTML = `
       <div class="hero" style="display:flex;gap:12px;align-items:center">${bub(L.icon, L.color)}<div><h1 style="font-size:21px">${esc(title)}</h1><p>${esc(L.label)}</p></div></div>
+      ${ouv || accTxt ? `<div class="facts" style="margin-top:0">${ouv ? `<span class="pill ${ouv.ouvert ? 'ok' : 'alerte'}">${icon('clock', 14)}${esc(ouv.texte)}</span>` : ''}${accTxt ? `<span class="pill ${acc === 'non' ? '' : 'info'}">${icon('accessibility', 14)}${esc(accTxt)}</span>` : ''}</div>` : ''}
       ${rws.length ? `<div class="card"><dl class="kv">${rws.map(([k, v]) => {
         const val = v && typeof v === 'object' && v.href ? (safeUrl(v.href) ? `<a href="${esc(v.href)}" target="_blank" rel="noopener">${esc(v.text)} ${icon('arrow-up-right', 14).replace('class="ic"', 'class="ic" style="display:inline;vertical-align:-2px"')}</a>` : '') : esc(v);
         return val ? `<dt>${esc(k)}</dt><dd>${val}</dd>` : '';
-      }).join('')}</dl></div>` : ''}
+      }).join('')}${p.opening_hours && !ouv ? `<dt>Horaires</dt><dd>${esc(p.opening_hours)}</dd>` : ''}</dl></div>` : ''}
+      <div class="card"><h3>${bub('route', '#1d4ed8', true)}Y aller</h3>
+        <div class="row"><div class="seg" id="rseg" role="group" aria-label="Mode de déplacement"><button type="button" data-p="pedestrian" aria-pressed="false">${icon('footprints', 15)} À pied</button><button type="button" data-p="car" aria-pressed="false">${icon('car-front', 15)} En voiture</button></div></div>
+        <p class="note" id="rinfo">Depuis ${pin ? 'l’adresse affichée' : me ? 'votre position' : 'votre position (autorisation demandée)'}. Tracé par l’IGN.</p>
+        <p class="note"><a href="https://www.google.com/maps/dir/?api=1&destination=${ll[1]},${ll[0]}&travelmode=transit" target="_blank" rel="noopener">En transports en commun (Google Maps)</a></p></div>
       <div class="row" style="margin:4px 0 12px">
-        <a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${ll[1]},${ll[0]}&travelmode=walking" target="_blank" rel="noopener">${icon('navigation', 18)}Itinéraire</a>
-        <button class="btn ghost" type="button" id="toaddr">${icon('house', 18)}Tout sur cet endroit</button>
+        <button class="btn" type="button" id="toaddr">${icon('house', 18)}Tout sur cet endroit</button>
+        <button class="btn ghost" type="button" id="share">${icon('share-2', 18)}Partager</button>
+        <button class="btn ghost" type="button" id="report">${icon('flag', 18)}Signaler une erreur</button>
       </div>
       <p class="note">Source : <a href="${esc(safeUrl(L.url))}" target="_blank" rel="noopener">${esc(L.src)}</a> · ${esc(L.lic)}</p>`;
     $('#toaddr').addEventListener('click', () => addressView(ll[0], ll[1], null, { fromClick: true }));
-  }, onLeave: () => select(null) };
+    $('#share').addEventListener('click', () => partager(hash, title));
+    $('#report').addEventListener('click', () => show(reportView(ll, `${L.label} : ${title}`, L.src === 'OpenStreetMap'), { snap: 'full' }));
+    $('#rseg').addEventListener('click', e => {
+      const b = e.target.closest('[data-p]'); if (!b) return;
+      el.querySelectorAll('#rseg button').forEach(x => x.setAttribute('aria-pressed', x === b));
+      tracer(ll, b.dataset.p, document.getElementById('rinfo'));
+    });
+  }, onLeave: () => { select(null); clearRoute(); } };
 }
+
+/* ---------- itinéraires (IGN) ---------- */
+function clearRoute() { if (map.getSource('route')) map.getSource('route').setData(fc([])); }
+function origine() {
+  if (pin) { const c = pin.getLngLat(); return Promise.resolve([c.lng, c.lat]); }
+  if (me) { const c = me.getLngLat(); return Promise.resolve([c.lng, c.lat]); }
+  return new Promise((ok, ko) => {
+    if (!navigator.geolocation) return ko(new Error('geo'));
+    navigator.geolocation.getCurrentPosition(pos => { placeMe([pos.coords.longitude, pos.coords.latitude], false); ok([pos.coords.longitude, pos.coords.latitude]); }, ko, { enableHighAccuracy: true, timeout: 10000 });
+  });
+}
+async function tracer(dest, profil, info) {
+  if (info) info.textContent = 'Calcul de l’itinéraire…';
+  try {
+    const from = await origine();
+    const j = await Q.itineraire(from, dest, profil);
+    map.getSource('route').setData(fc([{ type: 'Feature', properties: { profil }, geometry: j.geometry }]));
+    map.fitBounds(bounds(j.geometry), { padding: 60, maxZoom: 17, duration: 900 });
+    const min = profil === 'pedestrian' ? walk(j.distance / 1.3) : Math.max(1, Math.round(j.duration / 60));
+    if (info) info.textContent = `${distTxt(j.distance)} · environ ${min} min ${profil === 'pedestrian' ? 'à pied' : 'en voiture'}, depuis ${pin ? 'l’adresse affichée' : 'votre position'}.`;
+  } catch (e) {
+    if (info) info.textContent = 'Itinéraire indisponible (position refusée ou service IGN injoignable).';
+  }
+}
+
+/* ---------- partage ---------- */
+function setHash(h) { try { history.replaceState(null, '', '#' + h); } catch (e) {} }
+async function partager(hash, titre) {
+  const url = location.origin + location.pathname + '#' + hash;
+  try {
+    if (navigator.share) { await navigator.share({ title: titre + ' · Maisons-Laffitte en cartes', url }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(url); toast('Lien copié dans le presse-papiers'); }
+  catch (e) { toast(url, 8000); }
+}
+
+/* ---------- signalement (note OpenStreetMap) ---------- */
+function reportView(ll, contexte, osm) {
+  return { title: 'Signaler une erreur', render(el) {
+    el.innerHTML = `
+      <div class="hero"><h1 style="font-size:21px">Une information est fausse ou manque ?</h1>
+        <p>Votre message est déposé comme <b>note publique</b> sur OpenStreetMap, à cet endroit précis. Les contributeurs bénévoles de la carte la vérifient et corrigent. ${osm ? '' : 'Pour ce type de donnée (source officielle), la note sert de signalement : la correction dépend du producteur indiqué en bas de la fiche.'}</p></div>
+      <div class="card">
+        <label class="field">Qu’est-ce qui ne va pas ?<textarea id="rtxt" rows="5" maxlength="1500" placeholder="Exemple : cette pharmacie a fermé ; l’entrée est rue X ; les horaires ont changé…" style="min-height:120px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--soft);color:var(--ink);font:inherit;font-size:16px;resize:vertical"></textarea></label>
+        <p class="note">N’indiquez pas d’informations personnelles : la note est visible par tous, sans compte.</p>
+        <div class="row" style="margin-top:10px"><button class="btn" type="button" id="rsend">${icon('flag', 18)}Envoyer la note</button></div>
+        <p class="note" id="rres"></p></div>`;
+    $('#rsend').addEventListener('click', async () => {
+      const t = $('#rtxt').value.trim();
+      if (t.length < 10) { $('#rres').textContent = 'Décrivez le problème en quelques mots (10 caractères minimum).'; return; }
+      $('#rsend').disabled = true; $('#rres').textContent = 'Envoi…';
+      try {
+        const j = await Q.noteOSM(ll[0], ll[1], `${t}\n\n[${contexte}] — signalé via « Maisons-Laffitte en cartes »`);
+        const id = j && j.properties && j.properties.id;
+        $('#rres').innerHTML = `Merci, la note est publiée${id ? ` : <a href="https://www.openstreetmap.org/note/${encodeURIComponent(id)}" target="_blank" rel="noopener">voir la note n° ${esc(id)}</a>` : '.'}`;
+      } catch (e) { $('#rres').textContent = 'Envoi impossible pour le moment. Réessayez plus tard.'; $('#rsend').disabled = false; }
+    });
+  } };
+}
+
 function openPlace(f, L, at) {
   const v = placeView(f, L, at);
   const ll = f.geometry.type === 'Point' ? f.geometry.coordinates : at;
@@ -450,6 +582,11 @@ async function renderAddress(el, lon, lat, label, opt) {
       ${ppri.some(s => /cavit/i.test(s.nomass)) ? '<span class="pill alerte">Anciennes carrières</span>' : ''}
       ${mh.length ? `<span class="pill">${icon('castle', 14)}Abords protégés</span>` : ''}
       ${bruit.length ? `<span class="pill">${icon('volume-2', 14)}Secteur bruyant</span>` : ''}
+    </div>
+    <div class="row noprint" style="margin:2px 0 4px">
+      <button class="btn ghost" type="button" id="ashare">${icon('share-2', 17)}Partager</button>
+      <button class="btn ghost" type="button" id="aprint">${icon('printer', 17)}Imprimer</button>
+      <button class="btn ghost" type="button" id="areport">${icon('flag', 17)}Signaler</button>
     </div></div>`;
 
   h += `<div class="card"><h3>${bub('scroll-text', '#7a5c3e', true)}Urbanisme</h3>`;
@@ -481,7 +618,16 @@ async function renderAddress(el, lon, lat, label, opt) {
   h += `<div class="card"><h3>${bub('map-pin', '#d0202f', true)}Le plus proche</h3><ul class="list" id="near"><li><div><span class="t"><small>Calcul en cours…</small></span></div></li></ul>
     <p class="note">Distances à vol d’oiseau, temps de marche estimé. La carte scolaire n’est pas publiée : l’école la plus proche n’est pas forcément celle du secteur.</p></div>`;
   h += '<div class="card" id="prixcard" hidden></div>';
+  h += `<div class="card" id="dechets"><h3>${bub('recycle', '#4d7c0f', true)}Déchets</h3><div class="skel"></div></div>`;
+  h += '<div class="card" id="quartier" hidden></div>';
+  h += '<div class="card" id="projets" hidden></div>';
+  h += `<p class="note printonly">Fiche éditée le ${new Date().toLocaleDateString('fr-FR')} sur Maisons-Laffitte en cartes, à partir de données publiques ouvertes (IGN, Géoportail de l’urbanisme, Géorisques, IDFM, Éducation nationale, INSEE, DVF, OpenStreetMap).</p>`;
   el.innerHTML = h;
+  const hashA = 'adresse@' + lon.toFixed(5) + ',' + lat.toFixed(5);
+  setHash(hashA);
+  $('#ashare').addEventListener('click', () => partager(hashA, label));
+  $('#aprint').addEventListener('click', () => window.print());
+  $('#areport').addEventListener('click', () => show(reportView(ll, 'Adresse : ' + label, true), { snap: 'full' }));
 
   const pickParcel = i => {
     const f = cands[i]; if (!f) return;
@@ -524,6 +670,9 @@ async function renderAddress(el, lon, lat, label, opt) {
     near.addEventListener('click', e => { const b2 = e.target.closest('[data-k]'); if (b2) { const x = found[+b2.dataset.k]; openPlace(x.f, L_(x.n.id)); } });
   }
   showPrix(cands[0]);
+  showQuartier(ll, el);
+  showProjets(ll, el);
+  showDechets(ll, label, byId, el);
 
   async function showPrix(parcel) {
     const card = document.getElementById('prixcard'); if (!card) return;
@@ -540,6 +689,101 @@ async function renderAddress(el, lon, lat, label, opt) {
     } catch (e) { card.hidden = true; }
   }
 }
+/* ---------- fiche adresse : quartier, projets, déchets ---------- */
+async function showQuartier(ll, el) {
+  try {
+    const iris = await loadLayer(L_('iris'));
+    const card = el.querySelector('#quartier'); if (!card) return;
+    const q = iris.features.find(f => inGeom(ll, f.geometry));
+    if (!q) return;
+    const p = q.properties, all = iris.features.map(f => f.properties).filter(x => x.population);
+    const tot = all.reduce((s, x) => s + x.population, 0);
+    const moy = k => tot ? Math.round(all.reduce((s, x) => s + (x[k] || 0) * x.population, 0) / tot) : null;
+    const bar = (v, m, lab) => v == null ? '' : `<div style="margin:8px 0"><div class="row" style="justify-content:space-between"><span class="small">${lab}</span><span class="small"><b>${v} %</b> <span class="muted">(ville : ${m} %)</span></span></div>
+      <div style="height:8px;border-radius:4px;background:var(--soft);overflow:hidden;margin-top:4px"><div style="height:100%;width:${Math.min(100, v * 2.5)}%;background:#12355b;border-radius:4px"></div></div></div>`;
+    card.hidden = false;
+    card.innerHTML = `<h3>${bub('grid-2x2', '#4b5563', true)}Quartier ${esc(p.nom_iris || '')}</h3>
+      ${p.population ? `<p style="margin:0"><span class="big" style="font-size:26px">${fmt(p.population)}</span> <span class="muted">habitants, ${tot ? Math.round(100 * p.population / tot) : '–'} % de la ville</span></p>` : '<p class="muted small" style="margin:0">Chiffres de population disponibles après la collecte hebdomadaire.</p>'}
+      ${bar(p.part_0_14, moy('part_0_14'), 'Moins de 15 ans')}${bar(p.part_65p, moy('part_65p'), '65 ans et plus')}
+      <p class="note">INSEE, recensement ${esc(p.millesime || '')}, découpage IRIS (IGN).</p>`;
+  } catch (e) {}
+}
+async function showProjets(ll, el) {
+  try {
+    const d = await loadLayer(L_('permis'));
+    const card = el.querySelector('#projets'); if (!card) return;
+    const near = d.features.map(f => ({ f, d: dist(ll, f.geometry.coordinates) })).filter(x => x.d < 300).sort((a, b) => String(b.f.properties.date).localeCompare(String(a.f.properties.date)));
+    card.hidden = false;
+    card.innerHTML = `<h3>${bub('hammer', '#b45309', true)}Projets autour (300 m)</h3>` + (near.length
+      ? `<ul class="list" id="projlist">${near.slice(0, 6).map((x, i) => `<li><button type="button" data-k="${i}">${bub('hammer', '#b45309')}<span class="t"><b>${esc(x.f.properties.nom)}</b><small>${esc(x.f.properties.adresse || 'Parcelle ' + x.f.properties.parcelle)} · ${x.f.properties.date ? new Date(x.f.properties.date).toLocaleDateString('fr-FR') : ''}${x.f.properties.etat ? ' · ' + esc(x.f.properties.etat) : ''}</small></span><span class="d">${distTxt(x.d)}</span></button></li>`).join('')}</ul>
+         ${near.length > 6 ? `<p class="note">Et ${near.length - 6} autre(s) : activez la couche « Permis » pour tout voir.</p>` : ''}`
+      : '<p class="muted small" style="margin:0">Aucun permis délivré dans les trois dernières années à moins de 300 m.</p>') +
+      '<p class="note">Permis de construire, d’aménager et de démolir délivrés (Sitadel, ministère de la Transition écologique).</p>';
+    const ul = card.querySelector('#projlist');
+    if (ul) ul.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) openPlace(near[+b.dataset.k].f, L_('permis')); });
+  } catch (e) {}
+}
+// Calendrier de collecte : data/collecte.json (rempli à partir des calendriers de l'agglomération)
+const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+const BYDAY = { lundi: 'MO', mardi: 'TU', mercredi: 'WE', jeudi: 'TH', vendredi: 'FR', samedi: 'SA', dimanche: 'SU' };
+async function showDechets(ll, label, byId, el) {
+  const card = el.querySelector('#dechets'); if (!card) return;
+  const head = card.querySelector('h3').outerHTML;
+  let sect = null, meta = null;
+  try {
+    meta = await Q.collecte();
+    const rue = norm(String(label).replace(/^\d+\s*(bis|ter)?\s*/i, '').replace(/,?\s*\d{5}.*$/, ''));
+    sect = (meta.secteurs || []).find(s => (s.rues || []).some(r => norm(r) === rue)) || null;
+  } catch (e) {}
+  let tri = null;
+  try { const t = await loadLayer(L_('tri')); tri = nearest(t, () => true, ll); } catch (e) {}
+  if (!card.isConnected) return;
+  let h = head;
+  if (sect) {
+    h += `<p style="margin:0 0 6px"><span class="pill info">Secteur ${esc(sect.nom)}</span></p><dl class="kv">${(sect.collectes || []).map(c => `<dt>${esc(c.type)}</dt><dd>${esc(c.jours ? c.jours.join(', ') : c.regle || '')}${c.heure ? ' · ' + esc(c.heure) : ''}</dd>`).join('')}</dl>
+      <div class="row" style="margin-top:10px"><button class="btn ghost" type="button" id="ics">${icon('calendar-plus', 17)}Ajouter à mon agenda</button></div>
+      <p class="note">${esc(meta.source || 'Calendrier de l’agglomération Saint Germain Boucles de Seine')}${meta.maj ? ', mis à jour le ' + esc(meta.maj) : ''}. Les jours fériés peuvent décaler la collecte.</p>`;
+  } else {
+    h += `<p class="small" style="margin:0 0 8px">Le calendrier de collecte n’est pas publié en données ouvertes. Il est disponible dans l’application <b>boucle_tri</b> de l’agglomération Saint Germain Boucles de Seine, ou sur <a href="https://www.saintgermainbouclesdeseine.fr/" target="_blank" rel="noopener">son site</a>.</p>`;
+  }
+  if (tri) {
+    const p = tri.f.properties, acc = Object.keys(p).filter(k => k.startsWith('recycling:') && p[k] === 'yes').map(k => k.slice(10));
+    h += `<ul class="list" style="margin-top:6px"><li><button type="button" id="trinear">${bub('recycle', '#4d7c0f')}<span class="t"><b>Point de tri le plus proche</b><small>${esc(acc.join(', ') || 'conteneur')}</small></span><span class="d">${distTxt(tri.d)}<br>${walk(tri.d)} min</span></button></li></ul>`;
+  }
+  card.innerHTML = h;
+  const b = card.querySelector('#trinear'); if (b) b.addEventListener('click', () => openPlace(tri.f, L_('tri')));
+  const ics = card.querySelector('#ics'); if (ics) ics.addEventListener('click', () => telechargerIcs(sect, label));
+}
+function telechargerIcs(sect, label) {
+  const d0 = new Date(), stamp = d0.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  const ymd = x => `${x.getFullYear()}${String(x.getMonth() + 1).padStart(2, '0')}${String(x.getDate()).padStart(2, '0')}`;
+  const ev = [];
+  const codes = Object.values(BYDAY), wd = x => ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'][x.getDay()];
+  // Première date qui respecte la règle (sinon les agendas ajoutent une collecte fantôme aujourd'hui)
+  const premiere = ok => { for (let k = 0; k < 70; k++) { const x = new Date(d0); x.setDate(d0.getDate() + k); if (ok(x)) return x; } return d0; };
+  (sect.collectes || []).forEach((c, i) => {
+    let rule = null, start = d0;
+    if (c.jours && c.jours.length) {
+      const days = c.jours.map(j => BYDAY[norm(j)]).filter(Boolean);
+      rule = 'FREQ=WEEKLY;BYDAY=' + days.join(',');
+      start = premiere(x => days.includes(wd(x)));
+    } else if (c.mensuel && codes.includes(BYDAY[norm(c.mensuel.jour)])) {
+      const j = BYDAY[norm(c.mensuel.jour)], n = +c.mensuel.rang;
+      rule = `FREQ=MONTHLY;BYDAY=${n}${j}`;
+      start = premiere(x => wd(x) === j && Math.ceil(x.getDate() / 7) === n);
+    }
+    if (!rule) return;
+    ev.push(['BEGIN:VEVENT', `UID:collecte-${norm(sect.nom).replace(/ /g, '-')}-${i}@maisons-laffitte-carte`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${ymd(start)}`, `RRULE:${rule}`,
+      `SUMMARY:${c.type} (sortir la veille au soir)`, `DESCRIPTION:Secteur ${sect.nom} – ${label}`, 'END:VEVENT'].join('\r\n'));
+  });
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Maisons-Laffitte en cartes//FR', 'CALSCALE:GREGORIAN', ...ev, 'END:VCALENDAR'].join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+  a.download = 'collecte-maisons-laffitte.ics';
+  document.body.appendChild(a); a.click(); a.remove();
+  toast('Calendrier téléchargé : ouvrez-le pour l’ajouter à votre agenda.');
+}
+
 function centroid(g) {
   const ring = g.type === 'Polygon' ? g.coordinates[0] : g.coordinates[0][0];
   return [ring.reduce((s, c) => s + c[0], 0) / ring.length, ring.reduce((s, c) => s + c[1], 0) / ring.length];
@@ -553,7 +797,17 @@ const SOURCES_VIEW = { title: 'Sources des données', render(el) {
     <div class="row" style="margin-bottom:12px"><button class="btn ghost" type="button" id="countall">${icon('sparkles', 18)}Compter les objets de chaque couche</button></div>
     <div class="card"><ul class="list">${LAYERS.map(L => `<li><div>${bub(L.icon, L.color, true)}<span class="t"><b>${esc(L.label)}</b><small><a href="${esc(safeUrl(L.url))}" target="_blank" rel="noopener">${esc(L.src)}</a> · ${esc(L.lic)}</small></span><span class="d">${s(L.id).err ? esc(s(L.id).err) : s(L.id).count != null ? fmt(s(L.id).count) : ''}</span></div></li>`).join('')}</ul></div>
     <div class="card"><h3>${bub('info', '#12355b', true)}Aussi utilisés</h3><p class="small" style="margin:0">Fonds de plan, adresses, isochrones et cadastre : IGN (Géoplateforme). Risques à l’adresse : Géorisques. Seine et eau potable : Hub’Eau. Horaires en temps réel : PRIM, Île-de-France Mobilités.</p></div>
+    <div class="card"><h3>${bub('code-xml', '#12355b', true)}Partager ou intégrer cette carte</h3>
+      <p class="small" style="margin:0 0 8px">Le lien et le code reprennent la vue actuelle et les couches affichées. Le code s’insère dans n’importe quel site (mairie, association, journal de quartier).</p>
+      <label class="field">Lien vers cette vue<input id="vuelink" readonly></label>
+      <label class="field">Code d’intégration<textarea id="embedcode" readonly rows="3" style="padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--soft);color:var(--ink);font:13px/1.4 ui-monospace,monospace;resize:vertical"></textarea></label>
+      <div class="row"><button class="btn ghost" type="button" id="copylink">${icon('link', 17)}Copier le lien</button><button class="btn ghost" type="button" id="copyembed">${icon('copy', 17)}Copier le code</button></div></div>
     <div class="card"><h3>${bub('triangle-alert', '#b45309', true)}Pas encore ouvert</h3><p class="small" style="margin:0">Calendrier de collecte des déchets, carte scolaire, arbres de la ville, stationnement, travaux, agenda municipal, marchés. La commune ne publie aucun jeu de données sur data.gouv.fr.</p></div>`;
+  $('#vuelink').value = urlVue(false);
+  $('#embedcode').value = `<iframe src="${urlVue(true)}" width="100%" height="480" style="border:0;border-radius:12px" loading="lazy" title="Carte de Maisons-Laffitte"></iframe>`;
+  const copie = async (v, msg) => { try { await navigator.clipboard.writeText(v); toast(msg); } catch (e) { toast('Sélectionnez le texte et copiez-le.'); } };
+  $('#copylink').addEventListener('click', () => copie($('#vuelink').value, 'Lien copié'));
+  $('#copyembed').addEventListener('click', () => copie($('#embedcode').value, 'Code d’intégration copié'));
   $('#countall').addEventListener('click', async () => {
     $('#countall').textContent = 'Chargement…';
     await Promise.allSettled(LAYERS.map(async L => {
@@ -672,6 +926,9 @@ q.addEventListener('input', () => {
   const t = q.value.trim();
   if (t.length < 3) { items = []; renderSugg(); return; }
   qT = setTimeout(async () => {
+    const nt = t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const cats = CATEGORIES.filter(c => c.re.test(t.toLowerCase()) || c.re.test(nt)).slice(0, 2)
+      .map(c => ({ cat: c, label: c.label, sub: 'Catégorie · liste triée par distance', L: L_(c.layer) }));
     const loc = localMatches(t);
     let api = [];
     try {
@@ -679,7 +936,7 @@ q.addEventListener('input', () => {
       api = (j.results || []).filter(r2 => /maisons-laffitte/i.test(r2.city || r2.fulltext || ''))
         .map(r2 => ({ label: r2.fulltext.replace(/, 78600 Maisons-Laffitte$/, ''), full: r2.fulltext, sub: KIND[r2.kind] || (r2.kind ? r2.kind.charAt(0).toUpperCase() + r2.kind.slice(1) : 'Adresse'), lon: r2.x, lat: r2.y, kind: r2.kind }));
     } catch (e) {}
-    items = [...loc, ...api].slice(0, 8); sel = -1; renderSugg();
+    items = [...cats, ...loc, ...api].slice(0, 8); sel = -1; renderSugg();
   }, 200);
 });
 q.addEventListener('keydown', e => {
@@ -703,6 +960,7 @@ $('#search').addEventListener('submit', async e => {
 async function choose(it) {
   if (!it) return;
   items = []; renderSugg(); q.value = it.full || it.label; q.blur(); clearB.hidden = false;
+  if (it.cat) { q.value = it.label; return show(categoryView(it.cat), { snap: 'half' }); }
   if (it.L) { await setLayer(it.L, true, true); return openPlace(it.f, it.L); }
   let { lon, lat } = it, cle = it.cle, label = it.full || it.label;
   if (!cle && it.kind === 'housenumber') {
@@ -743,6 +1001,8 @@ map.on('click', e => {
 
 /* ---------- boutons flottants ---------- */
 $('#basemap').innerHTML = icon('satellite', 21);
+$('#compare').innerHTML = icon('history', 21);
+$('#compare').addEventListener('click', toggleCompare);
 $('#basemap').addEventListener('click', () => {
   const on = $('#basemap').getAttribute('aria-pressed') !== 'true';
   setFond(on ? 'photo' : 'plan');
@@ -753,14 +1013,129 @@ let me;
 $('#locate').addEventListener('click', () => {
   if (!navigator.geolocation) return toast('La localisation n’est pas disponible sur cet appareil.');
   toast('Recherche de votre position…', 2000);
-  navigator.geolocation.getCurrentPosition(pos => {
-    const ll = [pos.coords.longitude, pos.coords.latitude];
-    if (me) me.remove();
-    const d = document.createElement('div'); d.className = 'me';
-    me = new maplibregl.Marker({ element: d }).setLngLat(ll).addTo(map);
-    map.flyTo({ center: ll, zoom: 16.5, speed: 1.4 });
-  }, () => toast('Position refusée ou indisponible.'), { enableHighAccuracy: true, timeout: 10000 });
+  navigator.geolocation.getCurrentPosition(pos => placeMe([pos.coords.longitude, pos.coords.latitude], true),
+    () => toast('Position refusée ou indisponible.'), { enableHighAccuracy: true, timeout: 10000 });
 });
+function placeMe(ll, fly) {
+  if (me) me.remove();
+  const d = document.createElement('div'); d.className = 'me';
+  me = new maplibregl.Marker({ element: d }).setLngLat(ll).addTo(map);
+  if (fly) map.flyTo({ center: ll, zoom: 16.5, speed: 1.4 });
+}
+
+/* ---------- vue : résultats d'une catégorie ---------- */
+function categoryView(cat) {
+  const L = L_(cat.layer);
+  return { title: cat.label, render(el) {
+    el.innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
+    (async () => {
+      await setLayer(L, true, true);
+      const data = (state[L.id] || {}).data;
+      if (!el.isConnected) return;
+      if (!data) { el.innerHTML = '<p class="muted">Source momentanément indisponible.</p>'; return; }
+      const ref = pin ? [pin.getLngLat().lng, pin.getLngLat().lat] : me ? [me.getLngLat().lng, me.getLngLat().lat] : [map.getCenter().lng, map.getCenter().lat];
+      const now = new Date();
+      const list = data.features.filter(f => f.geometry.type === 'Point' && cat.pick(f.properties))
+        .map(f => ({ f, d: dist(ref, f.geometry.coordinates), o: etatOuverture(f.properties.opening_hours, now) }))
+        .filter(x => !filters.ouvert || !OPEN_LAYERS.includes(L.id) || (x.o && x.o.ouvert))
+        .filter(x => !filters.pmr || !PMR_LAYERS.includes(L.id) || /oui|partiel/.test(accessibilite(x.f.properties, L.id)))
+        .sort((a, b) => a.d - b.d);
+      el.innerHTML = `<p class="muted small" style="margin:0 0 10px">${list.length} résultat${list.length > 1 ? 's' : ''}, du plus proche au plus loin de ${pin ? 'l’adresse affichée' : me ? 'votre position' : 'le centre de la carte'}.${filters.ouvert || filters.pmr ? ' Filtres actifs : ' + [filters.ouvert ? 'ouvert maintenant' : '', filters.pmr ? 'accessible' : ''].filter(Boolean).join(', ') + '.' : ''}</p>
+        <div class="card"><ul class="list" id="catlist">${list.slice(0, 60).map((x, i) => `<li><button type="button" data-k="${i}">${bub(L.icon, L.color)}<span class="t"><b>${esc(nameOf(x.f.properties, L))}</b><small>${x.o ? `<span style="color:${x.o.ouvert ? 'var(--ok)' : 'var(--warn)'}">${esc(x.o.texte)}</span>` : esc(L.label)}</small></span><span class="d">${distTxt(x.d)}<br>${walk(x.d)} min</span></button></li>`).join('') || '<li><div><span class="t"><small>Aucun résultat.</small></span></div></li>'}</ul></div>
+        <p class="note">Source : ${esc(L.src)}. Les lieux absents peuvent être ajoutés sur OpenStreetMap.</p>`;
+      el.querySelector('#catlist').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) openPlace(list[+b.dataset.k].f, L); });
+      if (list.length) map.fitBounds(bounds({ type: 'MultiPoint', coordinates: [ref, ...list.slice(0, 6).map(x => x.f.geometry.coordinates)] }), { padding: 70, maxZoom: 16.5, duration: 900 });
+    })();
+  } };
+}
+
+/* ---------- balades guidées ---------- */
+let stepMarkers = [];
+function baladeView(b) {
+  return { title: 'Balade', render(el) {
+    el.innerHTML = `<div class="hero"><h1 style="font-size:23px">${esc(b.titre)}</h1><p>${esc(b.resume)}</p>
+        <div class="facts"><span class="pill info">${icon('footprints', 14)}${esc(b.duree)}</span><span class="pill" id="bdist">${icon('route', 14)}calcul…</span></div></div>
+      <div class="card"><ul class="list" id="steps">${b.etapes.map((s, i) => `<li><button type="button" data-k="${i}"><span class="bub" style="--c:#0f8a5f;font-weight:800">${i + 1}</span><span class="t"><b>${esc(s.nom)}</b><small style="white-space:normal">${esc(s.texte)}</small></span></button></li>`).join('')}</ul></div>
+      <p class="note">Itinéraire piéton calculé par l’IGN entre les étapes.</p>`;
+    stepMarkers.forEach(m => m.remove());
+    stepMarkers = b.etapes.map((s, i) => { const d = document.createElement('div'); d.className = 'step'; d.textContent = i + 1; return new maplibregl.Marker({ element: d }).setLngLat(s.ll).addTo(map); });
+    el.querySelector('#steps').addEventListener('click', e => { const x = e.target.closest('[data-k]'); if (x) map.flyTo({ center: b.etapes[+x.dataset.k].ll, zoom: 17, speed: 1.3 }); });
+    (async () => {
+      const coords = []; let total = 0;
+      for (let i = 0; i < b.etapes.length - 1; i++) {
+        try { const j = await Q.itineraire(b.etapes[i].ll, b.etapes[i + 1].ll, 'pedestrian'); coords.push(...j.geometry.coordinates); total += j.distance; }
+        catch (e) { coords.push(b.etapes[i].ll, b.etapes[i + 1].ll); }
+      }
+      if (!el.isConnected) return;
+      map.getSource('route').setData(fc([{ type: 'Feature', properties: { profil: 'pedestrian' }, geometry: { type: 'LineString', coordinates: coords } }]));
+      map.fitBounds(bounds({ type: 'LineString', coordinates: coords }), { padding: 60, duration: 1000 });
+      const bd = document.getElementById('bdist'); if (bd && total) bd.innerHTML = icon('route', 14) + distTxt(total);
+    })();
+  }, onLeave: () => { stepMarkers.forEach(m => m.remove()); stepMarkers = []; clearRoute(); } };
+}
+
+/* ---------- comparaison 1950 / aujourd'hui ---------- */
+let map2 = null;
+const HIST_TILES = 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS.1950-1965&STYLE=BDORTHOHISTORIQUE&TILEMATRIXSET=PM_0_18&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png';
+function syncMap2() {
+  if (!map2) return;
+  map2.setPadding(map.getPadding());
+  map2.jumpTo({ center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() });
+}
+function setSwipe(x) {
+  const w = innerWidth, px = Math.max(40, Math.min(w - 40, x));
+  document.documentElement.style.setProperty('--swipe', px + 'px');
+}
+function toggleCompare() {
+  const on = !map2;
+  $('#compare').setAttribute('aria-pressed', on);
+  $('#swipe').hidden = !on;
+  if (!on) { map2.remove(); map2 = null; $('#map2').hidden = true; map.off('move', syncMap2); return; }
+  $('#map2').hidden = false;
+  map2 = new maplibregl.Map({ container: 'map2', interactive: false, attributionControl: false,
+    style: { version: 8, sources: { h: { type: 'raster', tiles: [HIST_TILES], tileSize: 256, maxzoom: 18, attribution: 'IGN, photographies aériennes 1950-1965' } },
+      layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#d9d5cc' } }, { id: 'h', type: 'raster', source: 'h' }] } });
+  setSwipe(innerWidth / 2 + (mobile() ? 0 : 200));
+  map.on('move', syncMap2); syncMap2();
+  if (map.getZoom() < 14) map.easeTo({ zoom: 15 });
+  toast('Faites glisser la poignée : à gauche 1950-1965, à droite aujourd’hui.', 4000);
+}
+(() => {
+  const h = $('#swipeh'); let drag = false;
+  h.addEventListener('pointerdown', e => { drag = true; h.setPointerCapture(e.pointerId); });
+  h.addEventListener('pointermove', e => { if (drag) setSwipe(e.clientX); });
+  h.addEventListener('pointerup', () => { drag = false; });
+  h.addEventListener('keydown', e => {
+    const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--swipe')) || innerWidth / 2;
+    if (e.key === 'ArrowLeft') setSwipe(cur - 40); if (e.key === 'ArrowRight') setSwipe(cur + 40);
+  });
+})();
+
+/* ---------- partage de la vue, intégration ---------- */
+function urlVue(embed) {
+  const c = map.getCenter();
+  const couches = LAYERS.filter(L => (state[L.id] || {}).on).map(L => L.id).join(',');
+  const u = new URL(location.origin + location.pathname);
+  u.searchParams.set('vue', `${c.lng.toFixed(5)},${c.lat.toFixed(5)},${map.getZoom().toFixed(1)}`);
+  if (couches) u.searchParams.set('couches', couches);
+  if (embed) u.searchParams.set('embed', '1');
+  return u.toString();
+}
+const params = new URLSearchParams(location.search);
+const EMBED = params.get('embed') === '1';
+if (EMBED) {
+  document.body.classList.add('embed');
+  const a = document.createElement('a');
+  a.className = 'embedlink'; a.target = '_blank'; a.rel = 'noopener';
+  a.innerHTML = icon('arrow-up-right', 16) + 'Ouvrir la carte complète';
+  a.href = location.origin + location.pathname + location.search.replace(/[?&]embed=1/, '').replace(/^&/, '?');
+  document.body.appendChild(a);
+}
+
+/* ---------- application installable ---------- */
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
 
 /* ---------- démarrage ---------- */
 map.on('load', async () => {
@@ -778,6 +1153,9 @@ map.on('load', async () => {
   map.addLayer({ id: 'parcel-l', type: 'line', source: 'parcel', paint: { 'line-color': '#d0202f', 'line-width': 2.6 } });
   map.addSource('commune', { type: 'geojson', data: fc([]) });
   map.addLayer({ id: 'commune-l', type: 'line', source: 'commune', paint: { 'line-color': '#12355b', 'line-width': 2.4, 'line-opacity': 0.75 } });
+  map.addSource('route', { type: 'geojson', data: fc([]) });
+  map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 8, 'line-opacity': 0.9 } });
+  map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1d4ed8', 'line-width': 4.5 } });
   map.addSource('sel', { type: 'geojson', data: fc([]) });
   map.addLayer({ id: 'sel', type: 'circle', source: 'sel', paint: { 'circle-radius': 22, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#d0202f', 'circle-stroke-width': 3, 'circle-stroke-opacity': 0.9 } });
   try {
@@ -787,14 +1165,31 @@ map.on('load', async () => {
     const outer = g.type === 'Polygon' ? [g.coordinates[0]] : g.coordinates.map(p => p[0]);
     map.getSource('mask').setData(fc([{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[-10, 40], [15, 40], [15, 55], [-10, 55], [-10, 40]], ...outer] } }]));
     updatePadding();
-    if (location.hash.length <= 1) map.fitBounds(bounds(g), { padding: 30, duration: 0 });
+    if (location.hash.length <= 1 && !params.get('vue')) map.fitBounds(bounds(g), { padding: 30, duration: 0 });
   } catch (e) { toast('Contour communal indisponible.'); }
-  for (const L of LAYERS) if (L.on) setLayer(L, true, true);
+  const vue = (params.get('vue') || '').split(',').map(Number);
+  if (vue.length === 3 && vue.every(x => !isNaN(x))) map.jumpTo({ center: [vue[0], vue[1]], zoom: vue[2] });
+  const demandees = (params.get('couches') || '').split(',').filter(id => L_(id));
+  for (const L of LAYERS) if (demandees.length ? demandees.includes(L.id) : L.on) setLayer(L, true, true);
   if (location.hash.length > 1) routeHash();
 });
 function routeHash() {
-  const m = location.hash.match(/^#adresse-(-?\d+)_(\d+)-(-?\d+)_(\d+)$/);
-  if (m) addressView(+(m[1] + '.' + m[2]), +(m[3] + '.' + m[4]), null, { fromClick: true });
+  const h = decodeURIComponent(location.hash);
+  const m = h.match(/^#adresse-(-?\d+)_(\d+)-(-?\d+)_(\d+)$/);
+  if (m) return addressView(+(m[1] + '.' + m[2]), +(m[3] + '.' + m[4]), null, { fromClick: true });
+  const a = h.match(/^#adresse@(-?[\d.]+),(-?[\d.]+)$/);
+  if (a) return addressView(+a[1], +a[2], null, { fromClick: true });
+  const l = h.match(/^#lieu-([a-z-]+)@(-?[\d.]+),(-?[\d.]+)$/);
+  if (l && L_(l[1])) {
+    const L = L_(l[1]), ll = [+l[2], +l[3]];
+    setLayer(L, true, true).then(() => {
+      const d = (state[L.id] || {}).data;
+      const f = d && d.features.filter(x => x.geometry.type === 'Point').map(x => ({ x, k: dist(ll, x.geometry.coordinates) })).sort((p, q2) => p.k - q2.k)[0];
+      if (f && f.k < 30) openPlace(f.x, L); else addressView(ll[0], ll[1], null, { fromClick: true });
+    });
+  }
+  const b2 = h.match(/^#balade-([a-z-]+)$/);
+  if (b2) { const b = BALADES.find(x => x.id === b2[1]); if (b) show(baladeView(b), { snap: 'half' }); }
 }
 
 renderChips();
