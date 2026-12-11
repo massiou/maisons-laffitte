@@ -88,6 +88,7 @@ button, input, select { font: inherit; color: inherit; }
 .pop h4 { margin: 0 24px 6px 0; font: 600 15px/1.25 Archivo, sans-serif; }
 .pop dl, .kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; margin: 0; font-size: 13.5px; }
 .pop dt, .kv dt { color: var(--muted); } .pop dd, .kv dd { margin: 0; overflow-wrap: anywhere; }
+.kv { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; }
 .linkbtn { margin-top: 8px; border: 0; background: none; color: light-dark(#0b4f8a, #8cc4ff); text-decoration: underline; cursor: pointer; padding: 6px 0; font-size: 14px; }
 
 /* fiche adresse et cartes d'info */
