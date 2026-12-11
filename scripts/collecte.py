@@ -3,6 +3,7 @@
 
 Produit dans data/ :
   dvf.geojson        prix médians au m² par section cadastrale (DVF, 5 dernières années)
+  ventes.geojson une vente de logement = un point : date, type, surface, pièces, prix (DVF)
   accidents.geojson  accidents corporels de la route (BAAC, 5 dernières années)
   iris.geojson       quartiers IRIS enrichis de la population (INSEE), si disponible
 
@@ -70,6 +71,7 @@ def dvf():
     for r in rows:
         muts[r["id_mutation"]].append(r)
     prix = defaultdict(lambda: {"Appartement": [], "Maison": []})
+    ventes = []
     for mid, rs in muts.items():
         if rs[0]["nature_mutation"] != "Vente":
             continue
@@ -88,6 +90,17 @@ def dvf():
         if not 1000 < m2 < 30000:
             continue
         prix[r["id_parcelle"][:10]][r["type_local"]].append(m2)
+        try:
+            lon, lat = round(float(r["longitude"]), 5), round(float(r["latitude"]), 5)
+        except (TypeError, ValueError):
+            continue
+        try:
+            pieces = int(float(r.get("nombre_pieces_principales") or 0)) or None
+        except ValueError:
+            pieces = None
+        ventes.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]}, "properties": {
+            "date": r["date_mutation"], "logement": r["type_local"], "surface": round(s),
+            "pieces": pieces, "prix": round(v), "prix_m2": round(m2), "parcelle": r["id_parcelle"]}})
 
     sections = get_json(f"https://cadastre.data.gouv.fr/bundler/cadastre-etalab/communes/{INSEE}/geojson/sections")
     periode = f"{min(years)}-{max(years)}"
@@ -102,6 +115,9 @@ def dvf():
             "prix_m2": med(tous), "prix_m2_appart": med(p["Appartement"]), "prix_m2_maison": med(p["Maison"]),
             "periode": periode}})
     write("dvf.geojson", {"type": "FeatureCollection", "features": feats})
+    # Les fichiers DVF ne contiennent ni nom ni coordonnée de personne : seulement le bien, sa date et son prix.
+    ventes.sort(key=lambda f: f["properties"]["date"], reverse=True)
+    write("ventes.geojson", {"type": "FeatureCollection", "features": ventes})
 
 
 # ---------------------------------------------------------------- Accidents (BAAC)
