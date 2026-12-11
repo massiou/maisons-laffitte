@@ -298,6 +298,28 @@ function updatePadding() {
 }
 addEventListener('resize', () => { if (mobile()) snap(snapName); else { sheet.classList.remove('hidden'); updatePadding(); } });
 
+
+/* ---------- accueil : infos pratiques de la mairie ---------- */
+function pratiqueCard(el) {
+  const m = prochainMarche(), E = VILLE.encombrants;
+  const quand = m ? (m.enCours ? 'Aujourd’hui, jusqu’en début d’après-midi' : m.aujourdhui ? 'Aujourd’hui, le matin' : jourLong(m.date) + ', le matin') : '';
+  const enc = E.zones.map(z => { const d = prochaineMensuelle(z.rang, E.jour); return `${z.nom} : ${d ? d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '–'}`; }).join(' · ');
+  const deee = prochaineMensuelle(VILLE.deee.rang, VILLE.deee.jour, new Date(), VILLE.deee.sauf);
+  el.innerHTML = `<ul class="list">
+    <li><button type="button" id="gomarche">${bub('shopping-basket', '#be185d')}<span class="t"><b>Marché du centre-ville</b><small>${esc(quand)} · mercredi et samedi</small></span>${icon('chevron-right', 18)}</button></li>
+    <li><div>${bub('trash-2', '#0e7490', true)}<span class="t"><b>Encombrants</b><small>${esc(enc)}</small></span></div></li>
+    <li><div>${bub('recycle', '#4d7c0f', true)}<span class="t"><b>DEEE et déchets toxiques</b><small>${deee ? esc(jourLong(deee)) + ', 9 h à 13 h, place de l’église Saint-Nicolas' : '–'}</small></span></div></li>
+    <li><a href="${esc(VILLE.mairie.page)}" target="_blank" rel="noopener">${bub('landmark', '#12355b', true)}<span class="t"><b>Mairie, ${esc(VILLE.mairie.adresse)}</b><small>${esc(VILLE.mairie.horaires)} · ${esc(VILLE.mairie.tel)}</small></span>${icon('external-link', 16)}</a></li>
+    ${VILLE.liens.map(l => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${bub(l.icon, '#7a5c3e', true)}<span class="t"><b>${esc(l.titre)}</b><small>${esc(l.note)}</small></span>${icon('external-link', 16)}</a></li>`).join('')}</ul>
+    <p class="note">Informations publiées par la mairie sur <a href="${esc(VILLE.site)}" target="_blank" rel="noopener">maisonslaffitte.fr</a>, relevées le ${esc(VILLE.releve)}.</p>`;
+  el.querySelector('#gomarche').addEventListener('click', async () => {
+    try {
+      const j = await Q.geocode(VILLE.marche.requete), f = j.features && j.features[0];
+      if (f) return addressView(f.geometry.coordinates[0], f.geometry.coordinates[1], VILLE.marche.lieu, { cle: f.properties.id });
+    } catch (e) {}
+    window.open(VILLE.marche.page, '_blank', 'noopener');
+  });
+}
 /* ---------- vue : accueil ---------- */
 const HOME = { title: 'Maisons-Laffitte', render(el) {
   el.innerHTML = `
@@ -312,6 +334,8 @@ const HOME = { title: 'Maisons-Laffitte', render(el) {
     <div class="sec">Balades guidées</div>
     <div class="card"><ul class="list" id="balades">${BALADES.map(b => `<li><button type="button" data-b="${b.id}">${bub('footprints', '#0f8a5f')}<span class="t"><b>${esc(b.titre)}</b><small>${esc(b.duree)} · ${b.etapes.length} étapes</small></span>${icon('chevron-right', 18)}</button></li>`).join('')}
       <li><button type="button" id="go1950">${bub('history', '#7a5c3e')}<span class="t"><b>La ville en 1950</b><small>Comparer les photos aériennes d’hier et d’aujourd’hui</small></span>${icon('chevron-right', 18)}</button></li></ul></div>
+    <div class="sec">Au quotidien</div>
+    <div class="card" id="pratique"></div>
     <div class="sec">En direct</div>
     <div id="live"></div>
     <div class="sec">À propos</div>
@@ -324,6 +348,7 @@ const HOME = { title: 'Maisons-Laffitte', render(el) {
     if (b) { const x = BALADES.find(y => y.id === b.dataset.b); setHash('balade-' + x.id); show(baladeView(x), { snap: 'half' }); }
     if (e.target.closest('#go1950')) { if (!map2) toggleCompare(); if (mobile()) snap('peek'); }
   });
+  pratiqueCard($('#pratique'));
   $('#gosrc').addEventListener('click', () => show(SOURCES_VIEW, { snap: 'full' }));
   commune().then(c => {
     const p = c.features[0].properties, st = document.getElementById('stats');
@@ -726,6 +751,17 @@ async function showProjets(ll, el) {
 // Calendrier de collecte : data/collecte.json (rempli à partir des calendriers de l'agglomération)
 const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 const BYDAY = { lundi: 'MO', mardi: 'TU', mercredi: 'WE', jeudi: 'TH', vendredi: 'FR', samedi: 'SA', dimanche: 'SU' };
+
+const jourLong = d => d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+function zoneEnc() { let z = 'ville'; try { z = localStorage.getItem('zoneEnc') || 'ville'; } catch (e) {} return VILLE.encombrants.zones.find(x => x.id === z) || VILLE.encombrants.zones[0]; }
+function encombrantsHtml() {
+  const E = VILLE.encombrants, z = zoneEnc();
+  const d = prochaineMensuelle(z.rang, E.jour), x = prochaineMensuelle(VILLE.deee.rang, VILLE.deee.jour, new Date(), VILLE.deee.sauf);
+  return `<div class="seg" role="group" aria-label="Zone de collecte des encombrants" style="margin:10px 0 6px">${E.zones.map(o => `<button type="button" data-z="${o.id}" aria-pressed="${o.id === z.id}">Zone ${esc(o.nom)}</button>`).join('')}</div>
+    <dl class="kv"><dt>Encombrants</dt><dd><b>${d ? esc(jourLong(d)) : '–'}</b><br><span class="small">${z.rang === 2 ? '2e' : '4e'} mercredi du mois, ${esc(z.secteurs)}</span></dd>
+    <dt>DEEE et toxiques</dt><dd><b>${x ? esc(jourLong(x)) : '–'}</b><br><span class="small">${esc(VILLE.deee.heures)}, ${esc(VILLE.deee.lieu)} (3e samedi, sauf juillet et août)</span></dd></dl>
+    <p class="note">${esc(E.regle)} Les limites des zones ne sont pas publiées en carte : repérez votre secteur sur le calendrier de l’agglomération. Source : <a href="${esc(E.page)}" target="_blank" rel="noopener">maisonslaffitte.fr</a>, relevé le ${esc(VILLE.releve)}.</p>`;
+}
 async function showDechets(ll, label, byId, el) {
   const card = el.querySelector('#dechets'); if (!card) return;
   const head = card.querySelector('h3').outerHTML;
@@ -746,11 +782,14 @@ async function showDechets(ll, label, byId, el) {
   } else {
     h += `<p class="small" style="margin:0 0 8px">Le calendrier de collecte n’est pas publié en données ouvertes. Il est disponible dans l’application <b>boucle_tri</b> de l’agglomération Saint Germain Boucles de Seine, ou sur <a href="https://www.saintgermainbouclesdeseine.fr/" target="_blank" rel="noopener">son site</a>.</p>`;
   }
+  h += `<div id="encomb">${encombrantsHtml()}</div>`;
   if (tri) {
     const p = tri.f.properties, acc = Object.keys(p).filter(k => k.startsWith('recycling:') && p[k] === 'yes').map(k => k.slice(10));
     h += `<ul class="list" style="margin-top:6px"><li><button type="button" id="trinear">${bub('recycle', '#4d7c0f')}<span class="t"><b>Point de tri le plus proche</b><small>${esc(acc.join(', ') || 'conteneur')}</small></span><span class="d">${distTxt(tri.d)}<br>${walk(tri.d)} min</span></button></li></ul>`;
   }
   card.innerHTML = h;
+  const enc = card.querySelector('#encomb');
+  enc.addEventListener('click', e => { const z = e.target.closest('[data-z]'); if (!z) return; try { localStorage.setItem('zoneEnc', z.dataset.z); } catch (x) {} enc.innerHTML = encombrantsHtml(); });
   const b = card.querySelector('#trinear'); if (b) b.addEventListener('click', () => openPlace(tri.f, L_('tri')));
   const ics = card.querySelector('#ics'); if (ics) ics.addEventListener('click', () => telechargerIcs(sect, label));
 }
@@ -802,7 +841,8 @@ const SOURCES_VIEW = { title: 'Sources des données', render(el) {
       <label class="field">Lien vers cette vue<input id="vuelink" readonly></label>
       <label class="field">Code d’intégration<textarea id="embedcode" readonly rows="3" style="padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--soft);color:var(--ink);font:13px/1.4 ui-monospace,monospace;resize:vertical"></textarea></label>
       <div class="row"><button class="btn ghost" type="button" id="copylink">${icon('link', 17)}Copier le lien</button><button class="btn ghost" type="button" id="copyembed">${icon('copy', 17)}Copier le code</button></div></div>
-    <div class="card"><h3>${bub('triangle-alert', '#b45309', true)}Pas encore ouvert</h3><p class="small" style="margin:0">Calendrier de collecte des déchets, carte scolaire, arbres de la ville, stationnement, travaux, agenda municipal, marchés. La commune ne publie aucun jeu de données sur data.gouv.fr.</p></div>`;
+    <div class="card"><h3>${bub('triangle-alert', '#b45309', true)}Pas encore ouvert</h3><p class="small" style="margin:0">Calendrier de collecte des déchets par rue, carte scolaire, arbres de la ville, stationnement, liste des travaux, agenda municipal. La commune ne publie aucun jeu de données sur data.gouv.fr.</p></div>
+    <div class="card"><h3>${bub('landmark', '#12355b', true)}Site officiel de la ville</h3><p class="small" style="margin:0">Marché, encombrants, collecte des DEEE, horaires de la mairie et liens vers les travaux viennent de <a href="${esc(VILLE.site)}" target="_blank" rel="noopener">maisonslaffitte.fr</a>. Ce sont des informations publiées par la mairie, pas des données ouvertes : elles ont été relevées à la main le ${esc(VILLE.releve)} et peuvent changer.</p></div>`;
   $('#vuelink').value = urlVue(false);
   $('#embedcode').value = `<iframe src="${urlVue(true)}" width="100%" height="480" style="border:0;border-radius:12px" loading="lazy" title="Carte de Maisons-Laffitte"></iframe>`;
   const copie = async (v, msg) => { try { await navigator.clipboard.writeText(v); toast(msg); } catch (e) { toast('Sélectionnez le texte et copiez-le.'); } };

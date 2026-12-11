@@ -637,4 +637,56 @@ function monitoringRef(stopId) {
   return n ? `STIF:StopPoint:Q:${n[1]}:` : null;
 }
 
-if (typeof module !== 'undefined') module.exports = { ML, API, LAYERS, GROUPS, loadLayer, commune, Q, fc, classerParcelles, lireHoraires, etatOuverture, accessibilite, CATEGORIES, BALADES };
+/* ---------- informations du site officiel de la ville (maisonslaffitte.fr) ----------
+   Ce ne sont pas des données ouvertes au sens strict : ce sont des informations publiées par la mairie,
+   relevées à la main le 11/12/2026. À vérifier sur la page indiquée si elles semblent dépassées. */
+const VILLE = {
+  site: 'https://www.maisonslaffitte.fr',
+  releve: '11/12/2026',
+  encombrants: {
+    page: 'https://www.maisonslaffitte.fr/G%C3%A9rer-vos-d%C3%A9chets/10129/',
+    zones: [
+      { id: 'ville', nom: 'Ville', secteurs: 'secteurs 1 (Grand-Maisons) et 2 (Longueil)', rang: 2 },
+      { id: 'parc', nom: 'Parc', secteurs: 'secteurs 3 (Albine-Château) et 4 (Napoléon-Charlemagne)', rang: 4 },
+    ],
+    jour: 3, // mercredi
+    regle: 'Sortir les encombrants la veille au soir. Limite : 3 m³ par foyer et par mois, 50 kg par objet, moins de 2 m de long.',
+  },
+  deee: { page: 'https://www.maisonslaffitte.fr/D%C3%A9chets-sp%C3%A9cifiques/10131/', rang: 3, jour: 6, lieu: 'place de l’église Saint-Nicolas (rue du Fossé)', heures: '9 h à 13 h', sauf: [6, 7] },
+  marche: { page: 'https://www.maisonslaffitte.fr/March%C3%A9s/10230/221', jours: [3, 6], heures: 'matin', lieu: 'Halle du marché, centre-ville', requete: 'Halle du marché Maisons-Laffitte' },
+  mairie: { page: 'https://maisonslaffitte.fr/index.php/Horaires?afficheMenuContextuel=true&idpage=442', adresse: '48 avenue de Longueil', tel: '01 34 93 12 00', horaires: 'Lundi au vendredi, 8 h 30 à 12 h et 13 h 30 à 17 h 30 (hors état civil)', etatCivil: 'Lundi, mardi, mercredi, vendredi : 8 h 45 à 12 h et 13 h 30 à 17 h 30. Jeudi : 13 h 30 à 19 h (17 h 30 pendant les vacances scolaires). Samedi : 8 h 45 à 12 h 15.' },
+  liens: [
+    { titre: 'Travaux du quartier de la gare', note: 'Chantier du pôle gare depuis mars 2026 : déviations et lignes de bus', url: 'https://www.maisonslaffitte.fr/Quartier-de-la-Gare/10489/', icon: 'hammer' },
+    { titre: 'Travaux en cours', note: 'Voirie et circulation', url: 'https://www.maisonslaffitte.fr/Travaux-en-cours/432/', icon: 'construction' },
+    { titre: 'Flash info', note: 'Alertes et informations de la mairie (restrictions d’eau, fermetures…)', url: 'https://www.maisonslaffitte.fr/Flash-info/10430/', icon: 'info' },
+    { titre: 'Agenda de la ville', note: 'Événements, expositions, animations', url: 'https://www.maisonslaffitte.fr/index.php/agenda?idpage=10437', icon: 'calendar-plus' },
+  ],
+};
+// n-ième jour de semaine d'un mois (jour : 0 = dimanche … 6 = samedi)
+function nieme(annee, mois, rang, jour) {
+  const d0 = new Date(annee, mois, 1), d = new Date(annee, mois, 1);
+  d.setDate(1 + ((jour - d0.getDay() + 7) % 7) + (rang - 1) * 7);
+  return d.getMonth() === d0.getMonth() ? d : null;
+}
+// Prochaine date (à partir de `from`, jour inclus) d'une collecte mensuelle « n-ième jour du mois »
+function prochaineMensuelle(rang, jour, from = new Date(), sauf = []) {
+  const j0 = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+  for (let k = 0; k < 14; k++) {
+    const d = nieme(j0.getFullYear(), j0.getMonth() + k, rang, jour);
+    if (d && d >= j0 && !sauf.includes(d.getMonth() + 1)) return d;
+  }
+  return null;
+}
+// Prochain marché : { date, enCours } (le marché est ouvert le matin, jusqu'à 13 h environ)
+function prochainMarche(from = new Date()) {
+  for (let k = 0; k < 8; k++) {
+    const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + k);
+    if (VILLE.marche.jours.includes(d.getDay())) {
+      if (k === 0 && from.getHours() >= 13) continue;
+      return { date: d, aujourdhui: k === 0, enCours: k === 0 && from.getHours() >= 7 };
+    }
+  }
+  return null;
+}
+
+if (typeof module !== 'undefined') module.exports = { VILLE, nieme, prochaineMensuelle, prochainMarche, ML, API, LAYERS, GROUPS, loadLayer, commune, Q, fc, classerParcelles, lireHoraires, etatOuverture, accessibilite, CATEGORIES, BALADES };
