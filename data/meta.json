@@ -1,0 +1,77 @@
+{
+ "genere_le": "2026-12-11T14:35:15.518Z",
+ "couches": {
+  "commune": {
+   "objets": 1
+  },
+  "plu": {
+   "objets": 163
+  },
+  "ppri": {
+   "objets": 2
+  },
+  "patrimoine-protege": {
+   "objets": 50
+  },
+  "bruit": {
+   "objets": 2
+  },
+  "iris": {
+   "objets": 10
+  },
+  "arrets": {
+   "objets": 33
+  },
+  "cyclable": {
+   "erreur": "Overpass 429"
+  },
+  "cavalier": {
+   "erreur": "Overpass 429"
+  },
+  "velo-parking": {
+   "erreur": "Overpass 429"
+  },
+  "irve": {
+   "objets": 6
+  },
+  "dae": {
+   "objets": 8
+  },
+  "pharmacies": {
+   "erreur": "Overpass 429"
+  },
+  "sante": {
+   "erreur": "Overpass 429"
+  },
+  "ecoles": {
+   "objets": 17
+  },
+  "sport": {
+   "objets": 97
+  },
+  "jeux": {
+   "erreur": "Overpass 429"
+  },
+  "commerces": {
+   "erreur": "Overpass 429"
+  },
+  "restos": {
+   "erreur": "Overpass 429"
+  },
+  "services": {
+   "erreur": "Overpass 429"
+  },
+  "tri": {
+   "erreur": "Overpass 429"
+  },
+  "pratique": {
+   "erreur": "Overpass 429"
+  },
+  "parcs": {
+   "erreur": "Overpass 429"
+  },
+  "patrimoine": {
+   "erreur": "Overpass 429"
+  }
+ }
+}
