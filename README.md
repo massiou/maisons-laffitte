@@ -150,6 +150,10 @@ docs/                   courrier de demande d'ouverture, exemple de collecte.jso
 
 Pour ajouter une couche, ajoutez une entrée au tableau `LAYERS` de `js/data.js`. Elle doit avoir un identifiant, un thème, un type (`circle`, `line` ou `fill`), une couleur, une fonction `live()` qui renvoie un GeoJSON et une fonction `popup()`. Elle apparaît alors dans le panneau, dans la collecte et dans l'onglet Données.
 
+## Veille du site de la mairie
+
+Le workflow `veille-mairie.yml` s'exécute chaque lundi : il relit les pages de maisonslaffitte.fr dont le site reprend des informations (encombrants, DEEE, marché, horaires) et ouvre un ticket GitHub si une phrase clé n'y est plus. Si une page est illisible, le job échoue (GitHub envoie alors un e-mail). Il ne modifie rien : il prévient, et il faut mettre à jour `VILLE` dans `js/data.js`. Les exceptions ponctuelles (jour férié, collecte reportée) ne sont pas détectées. Le script se lance aussi à la main : `python3 scripts/veille_mairie.py`.
+
 ## Ce que le site ne peut pas faire (et pourquoi)
 
 - **Annonces de logements en vente** : il n'existe pas de jeu de données ouvert des annonces. Les portails (SeLoger, Leboncoin, etc.) interdisent la reprise de leurs annonces. Le site montre à la place les ventes réelles passées (DVF), qui sont ouvertes.
