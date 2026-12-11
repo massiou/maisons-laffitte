@@ -261,7 +261,7 @@ const LAYERS = [
         const ring = f.geometry.type === 'Polygon' ? f.geometry.coordinates[0] : f.geometry.coordinates[0][0];
         const c = [ring.reduce((s, x) => s + x[0], 0) / ring.length, ring.reduce((s, x) => s + x[1], 0) / ring.length];
         const nature = k === 'logements' ? `${r.NB_LGT_TOT_CREES || 0} logement${(+r.NB_LGT_TOT_CREES || 0) > 1 ? 's' : ''} créé${(+r.NB_LGT_TOT_CREES || 0) > 1 ? 's' : ''}`
-          : k === 'locaux' ? `${r.SURF_LOC_CREEE || 0} m² de locaux (hors logement)` : k === 'demolir' ? 'Démolition' : 'Aménagement (lotissement, division…)';
+          : k === 'locaux' ? (+r.SURF_LOC_CREEE > 0 ? `${r.SURF_LOC_CREEE} m² de locaux créés (hors logement)` : "Locaux (hors logement)") : k === 'demolir' ? 'Démolition' : 'Aménagement (lotissement, division…)';
         feats.push(pt(c[0], c[1], {
           nom: nature, genre: k, date: r.DATE_REELLE_AUTORISATION, etat: etats[etat] || '',
           adresse: [r.ADR_NUM_TER, r.ADR_TYPEVOIE_TER, r.ADR_LIBVOIE_TER].filter(x => x && x !== 'null').join(' '),
