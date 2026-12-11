@@ -27,6 +27,7 @@ L'interface suit le modèle des applis de cartographie : carte plein écran, rec
 - **Fiche d'un lieu** : horaires, accessibilité, trajet à pied ou en voiture calculé par l'IGN et tracé sur la carte, partage, signalement d'une erreur (note OpenStreetMap publiée sans compte).
 - **Fiche adresse, en plus** : stats du quartier (INSEE), projets autour (permis à moins de 300 m), point de tri le plus proche, impression propre, lien de partage.
 - **Déchets** : le calendrier de collecte n'est pas ouvert. Le site renvoie vers l'appli boucle_tri de l'agglomération. Si un fichier `data/collecte.json` est déposé (format dans `docs/collecte-exemple.json`), la fiche affiche les jours de collecte de la rue et propose un fichier agenda (.ics).
+- **Infos du site officiel de la ville** (accueil, rubrique « Au quotidien », et fiche adresse) : marché du mercredi et du samedi, dates des encombrants (zones Ville et Parc) et de la collecte DEEE, horaires de la mairie, liens vers les travaux et le flash info. Ce ne sont pas des données ouvertes : elles sont saisies à la main dans `VILLE` (`js/data.js`) avec leur date de relevé, et les prochaines dates sont calculées à partir de la règle (2e mercredi, 4e mercredi, 3e samedi).
 - **Balades guidées** : trois parcours commentés (château et Parc, centre et Seine, hippodrome), avec étapes et itinéraire piéton.
 - **La ville en 1950** : bouton en bas à droite, comparaison glissante entre les photos aériennes 1950-1965 de l'IGN et aujourd'hui.
 - **Partager et intégrer** : chaque vue a une adresse (lieu, adresse, balade, cadrage, couches). L'onglet Données donne un code `<iframe>` pour intégrer la carte dans un autre site (mode `?embed=1`).
@@ -116,6 +117,7 @@ Pour que les habitants n'aient rien à saisir, déployez le relais `relais-prim/
 
 - calendrier et secteurs de collecte des déchets (compétence de l'agglomération Saint Germain Boucles de Seine). Le site sait les afficher dès qu'ils sont fournis au format de `docs/collecte-exemple.json` ;
 - carte scolaire ;
+- limites cartographiques des secteurs de collecte (la mairie ne publie que leurs noms) ;
 - arbres de la ville ;
 - stationnement et zones bleues ;
 - travaux ;
