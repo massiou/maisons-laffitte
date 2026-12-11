@@ -657,7 +657,7 @@ const VILLE = {
   },
   deee: { page: 'https://www.maisonslaffitte.fr/D%C3%A9chets-sp%C3%A9cifiques/10131/', rang: 3, jour: 6, lieu: 'place de l’église Saint-Nicolas (rue du Fossé)', heures: '9 h à 13 h', sauf: [6, 7] },
   marche: { page: 'https://www.maisonslaffitte.fr/March%C3%A9s/10230/221', jours: [3, 6], heures: 'matin', lieu: 'Halle du marché, centre-ville', requete: 'Halle du marché Maisons-Laffitte' },
-  mairie: { page: 'https://maisonslaffitte.fr/index.php/Horaires?afficheMenuContextuel=true&idpage=442', adresse: '48 avenue de Longueil', tel: '01 34 93 12 00', horaires: 'Lundi au vendredi, 8 h 30 à 12 h et 13 h 30 à 17 h 30 (hors état civil)', etatCivil: 'Lundi, mardi, mercredi, vendredi : 8 h 45 à 12 h et 13 h 30 à 17 h 30. Jeudi : 13 h 30 à 19 h (17 h 30 pendant les vacances scolaires). Samedi : 8 h 45 à 12 h 15.' },
+  mairie: { page: 'https://www.maisonslaffitte.fr/informations-de-la-mairie/10435/', adresse: '48 avenue de Longueil', tel: '01 34 93 12 00', horaires: 'Lundi au vendredi, 8 h 30 à 12 h et 13 h 30 à 17 h 30 (hors état civil)', etatCivil: 'Lundi, mardi, mercredi, vendredi : 8 h 45 à 12 h et 13 h 30 à 17 h 30. Jeudi : 13 h 30 à 19 h (17 h 30 pendant les vacances scolaires). Samedi : 8 h 45 à 12 h 15.' },
   liens: [
     { titre: 'Travaux du quartier de la gare', note: 'Chantier du pôle gare depuis mars 2026 : déviations et lignes de bus', url: 'https://www.maisonslaffitte.fr/Quartier-de-la-Gare/10489/', icon: 'hammer' },
     { titre: 'Travaux en cours', note: 'Voirie et circulation', url: 'https://www.maisonslaffitte.fr/Travaux-en-cours/432/', icon: 'construction' },
