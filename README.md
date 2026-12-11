@@ -14,6 +14,7 @@ L'interface suit le modèle des applis de cartographie : carte plein écran, rec
   - Vie quotidienne : commerces, restaurants, services publics, points de tri, toilettes et fontaines.
   - Nature et patrimoine : parcs et jardins, patrimoine.
   - Logement (après collecte) : prix au m² par section cadastrale, accidents de la route.
+  - Ventes de logements : chaque vente réelle des cinq dernières années (date, type, surface, pièces, prix, prix au m²), et le prix médian autour d'une adresse dans la fiche adresse. Ce sont des ventes passées (DVF), pas des annonces.
   - Chantiers : permis de construire, d'aménager et de démolir délivrés depuis 2020 (Sitadel), placés sur leur parcelle.
 - **Mon adresse** : on tape une adresse ou on clique sur la carte, et on obtient une fiche avec :
   - la parcelle, tracée en rouge sur la carte, et la zone du PLU, avec le lien vers son règlement ;
@@ -148,3 +149,9 @@ docs/                   courrier de demande d'ouverture, exemple de collecte.jso
 ```
 
 Pour ajouter une couche, ajoutez une entrée au tableau `LAYERS` de `js/data.js`. Elle doit avoir un identifiant, un thème, un type (`circle`, `line` ou `fill`), une couleur, une fonction `live()` qui renvoie un GeoJSON et une fonction `popup()`. Elle apparaît alors dans le panneau, dans la collecte et dans l'onglet Données.
+
+## Ce que le site ne peut pas faire (et pourquoi)
+
+- **Annonces de logements en vente** : il n'existe pas de jeu de données ouvert des annonces. Les portails (SeLoger, Leboncoin, etc.) interdisent la reprise de leurs annonces. Le site montre à la place les ventes réelles passées (DVF), qui sont ouvertes.
+- **Segments et traces Strava** : les conditions de l'API Strava interdisent d'afficher les données d'un utilisateur à d'autres personnes, même publiques, et la recherche de segments est réservée aux applications approuvées. Un site public ne peut donc pas les montrer. Les parcours de course, de vélo et de cheval viennent d'OpenStreetMap.
+
