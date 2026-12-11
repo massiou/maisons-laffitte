@@ -206,3 +206,36 @@ details summary { cursor: pointer; font-weight: 600; font-size: 14px; }
   .maplibregl-ctrl-top-right { display: none; }
   .hero h1 { font-size: 23px; }
 }
+
+/* ---------- filtres, étapes, comparaison ---------- */
+.chip.filt { background: var(--card); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 45%, transparent), var(--shadow); }
+.chip.filt[aria-pressed=true] { background: var(--c); color: #fff; box-shadow: var(--shadow); }
+.chipsep { flex: none; width: 1px; margin: 8px 2px; background: var(--line); }
+.step { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #0f8a5f; color: #fff; font: 800 14px/1 Manrope, sans-serif; border: 3px solid #fff; box-shadow: 0 4px 12px rgb(0 0 0 / .3); }
+#map2 { position: fixed; inset: 0; z-index: 2; pointer-events: none; clip-path: inset(0 calc(100% - var(--swipe, 50%)) 0 0); }
+#swipe { position: fixed; z-index: 5; top: 0; bottom: 0; left: var(--swipe, 50%); width: 0; pointer-events: none; }
+#swipe::before { content: ""; position: absolute; top: 0; bottom: 0; left: -1.5px; width: 3px; background: #fff; box-shadow: 0 0 8px rgb(0 0 0 / .35); }
+#swipeh { position: absolute; top: 50%; left: -22px; width: 44px; height: 44px; margin-top: -22px; border-radius: 50%; border: 3px solid #fff; background: var(--seine); box-shadow: var(--shadow); pointer-events: auto; cursor: ew-resize; touch-action: none; }
+#swipeh span::before, #swipeh span::after { content: ""; position: absolute; top: 50%; width: 0; height: 0; border: 6px solid transparent; margin-top: -6px; }
+#swipeh span::before { left: 6px; border-right-color: #fff; }
+#swipeh span::after { right: 6px; border-left-color: #fff; }
+#swipe .lbl { position: absolute; top: calc(50% + 34px); padding: 4px 10px; border-radius: 10px; background: rgb(15 27 42 / .82); color: #fff; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+#swipe .lbl.l { right: 10px; } #swipe .lbl.r { left: 10px; }
+
+/* ---------- intégration dans un autre site ---------- */
+body.embed .sheet, body.embed .reopen, body.embed .chips, body.embed #compare, body.embed #locate { display: none !important; }
+body.embed .omni { width: min(360px, calc(100% - 20px)); left: 10px; top: 10px; }
+.embedlink { position: fixed; z-index: 20; left: 10px; bottom: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 14px; background: var(--seine); color: #fff !important; font-weight: 700; font-size: 14px; box-shadow: var(--shadow); text-decoration: none !important; }
+.printonly { display: none; }
+
+/* ---------- impression de la fiche ---------- */
+@media print {
+  @page { margin: 14mm; }
+  body { overflow: visible; background: #fff; color: #000; }
+  #map, #map2, #swipe, .omni, .chips, .fabs, .reopen, .toast, .tip, .grab, .sheet-head, .noprint, .seg, #isoseg, .maplibregl-control-container { display: none !important; }
+  .sheet { position: static !important; transform: none !important; width: auto !important; height: auto !important; box-shadow: none !important; background: #fff !important; backdrop-filter: none !important; border-radius: 0; opacity: 1 !important; }
+  .sheet-body { overflow: visible; padding: 0; }
+  .card { border: 1px solid #ccc; break-inside: avoid; }
+  .printonly { display: block; }
+  a { color: #000; }
+}
