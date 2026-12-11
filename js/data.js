@@ -42,7 +42,8 @@ async function getJSON(url, opt) {
   return r.json();
 }
 const memo = {};
-function once(key, fn) { return memo[key] || (memo[key] = fn().catch(e => { delete memo[key]; throw e; })); }
+// Dans le navigateur, un échec peut être retenté ; pendant la collecte, on ne retente pas (sinon chaque couche OSM relancerait la même série d'essais).
+function once(key, fn) { return memo[key] || (memo[key] = fn().catch(e => { if (typeof window !== 'undefined') delete memo[key]; throw e; })); }
 async function cached(key, hours, fn) {
   const c = store.get('mlc:' + key);
   if (c) return c;
