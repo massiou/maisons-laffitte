@@ -35,10 +35,15 @@ PAGES = [
         ("mercredi", r"mercredi"),
         ("samedi", r"samedi"),
     ]),
-    ("Horaires de la mairie", "https://maisonslaffitte.fr/index.php/Horaires?afficheMenuContextuel=true&idpage=442", [
+    ("Horaires de la mairie", BASE + "/informations-de-la-mairie/10435/", [
         ("ouverture 8 h 30", r"8h30"),
         ("fermeture 17 h 30", r"17h30"),
-        ("jeudi jusqu'à 19 h (état civil)", r"19h"),
+        ("sauf état civil", r"sauf etat.civil"),
+    ]),
+    ("Horaires de l'état civil", BASE + "/Services+de+la+ville/10064/11111", [
+        ("ouverture 8 h 45", r"8h45"),
+        ("jeudi jusqu'à 19 h", r"jeudi de 13h30 a 19h"),
+        ("samedi matin 8 h 45 à 12 h 15", r"samedi de 8h45 a 12h15"),
     ]),
 ]
 
