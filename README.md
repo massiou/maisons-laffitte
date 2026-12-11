@@ -6,7 +6,7 @@ Un site cartographique pour les habitants de Maisons-Laffitte (78), construit un
 
 L'interface suit le modèle des applis de cartographie : carte plein écran, recherche et catégories en haut, panneau coulissant à gauche. Sur mobile, ce panneau devient une feuille qu'on fait glisser vers le haut. Chaque lieu a son pictogramme, et un clic ouvre sa fiche avec un lien d'itinéraire.
 
-- **Carte** : 25 couches classées par thème, activables d'un geste depuis la barre de catégories, sur fond Plan IGN ou photo aérienne, avec le cadastre en option.
+- **Carte** : 26 couches classées par thème, activables d'un geste depuis la barre de catégories, sur fond Plan IGN ou photo aérienne, avec le cadastre en option.
   - Urbanisme : zonage du PLU, zone inondable (PPRI) et anciennes carrières, monuments et sites protégés, secteurs bruyants, quartiers IRIS.
   - Se déplacer : arrêts de bus et gares, aménagements cyclables, pistes cavalières, stationnement vélo, bornes de recharge.
   - Santé et urgences : défibrillateurs, pharmacies, médecins.
@@ -14,6 +14,7 @@ L'interface suit le modèle des applis de cartographie : carte plein écran, rec
   - Vie quotidienne : commerces, restaurants, services publics, points de tri, toilettes et fontaines.
   - Nature et patrimoine : parcs et jardins, patrimoine.
   - Logement (après collecte) : prix au m² par section cadastrale, accidents de la route.
+  - Chantiers : permis de construire, d'aménager et de démolir délivrés depuis 2020 (Sitadel), placés sur leur parcelle.
 - **Mon adresse** : on tape une adresse ou on clique sur la carte, et on obtient une fiche avec :
   - la parcelle, tracée en rouge sur la carte, et la zone du PLU, avec le lien vers son règlement ;
   - le PPRI, les protections patrimoniales et les secteurs bruyants ;
@@ -21,6 +22,15 @@ L'interface suit le modèle des applis de cartographie : carte plein écran, rec
   - les écoles, l'arrêt, le défibrillateur, la pharmacie et la borne les plus proches ;
   - le prix médian du secteur ;
   - la zone accessible en 5, 10 ou 15 minutes à pied.
+- **Filtres** « Accessible » (fauteuil roulant, d'après OpenStreetMap, Île-de-France Mobilités et le fichier des bornes) et « Ouvert maintenant » (d'après les horaires OpenStreetMap).
+- **Recherche par catégorie** : taper « boulangerie », « pharmacie » ou « défibrillateur » donne la liste triée par distance.
+- **Fiche d'un lieu** : horaires, accessibilité, trajet à pied ou en voiture calculé par l'IGN et tracé sur la carte, partage, signalement d'une erreur (note OpenStreetMap publiée sans compte).
+- **Fiche adresse, en plus** : stats du quartier (INSEE), projets autour (permis à moins de 300 m), point de tri le plus proche, impression propre, lien de partage.
+- **Déchets** : le calendrier de collecte n'est pas ouvert. Le site renvoie vers l'appli boucle_tri de l'agglomération. Si un fichier `data/collecte.json` est déposé (format dans `docs/collecte-exemple.json`), la fiche affiche les jours de collecte de la rue et propose un fichier agenda (.ics).
+- **Balades guidées** : trois parcours commentés (château et Parc, centre et Seine, hippodrome), avec étapes et itinéraire piéton.
+- **La ville en 1950** : bouton en bas à droite, comparaison glissante entre les photos aériennes 1950-1965 de l'IGN et aujourd'hui.
+- **Partager et intégrer** : chaque vue a une adresse (lieu, adresse, balade, cadrage, couches). L'onglet Données donne un code `<iframe>` pour intégrer la carte dans un autre site (mode `?embed=1`).
+- **Appli installable** : le site peut s'ajouter à l'écran d'accueil (PWA) et garde en cache les fichiers déjà vus.
 - **En direct** (sur l'accueil du panneau) : niveau de la Seine (Hub'Eau), dernier contrôle de l'eau du robinet, prochains départs en temps réel (avec une clé PRIM).
 - **Sources des données** : la liste de chaque source, avec sa licence et le nombre d'objets chargés.
 
@@ -104,7 +114,7 @@ Pour que les habitants n'aient rien à saisir, déployez le relais `relais-prim/
 
 ## Ce qui manque (données non ouvertes)
 
-- calendrier et secteurs de collecte des déchets (compétence de l'agglomération Saint Germain Boucles de Seine) ;
+- calendrier et secteurs de collecte des déchets (compétence de l'agglomération Saint Germain Boucles de Seine). Le site sait les afficher dès qu'ils sont fournis au format de `docs/collecte-exemple.json` ;
 - carte scolaire ;
 - arbres de la ville ;
 - stationnement et zones bleues ;
@@ -124,12 +134,15 @@ index.html              page unique
 css/style.css           styles (clair et sombre, mobile d'abord)
 js/icons.js             icônes Lucide intégrées
 js/data.js              sources, catalogue des couches, appels aux API (sans DOM, réutilisé par Node)
-js/app.js               carte MapLibre, panneau, fiche adresse, direct
+js/app.js               carte MapLibre, panneau, fiches, filtres, balades, comparaison 1950
+sw.js                   cache hors ligne (appli installable)
+manifest.webmanifest    description de l'appli installable
+icons/                  icônes de l'appli
 scripts/snapshot.mjs    fige les couches dans data/
 scripts/collecte.py     DVF, accidents, population IRIS
 relais-prim/worker.js   relais facultatif pour les horaires temps réel
 .github/workflows/      collecte hebdomadaire et publication GitHub Pages
-docs/                   courrier de demande d'ouverture
+docs/                   courrier de demande d'ouverture, exemple de collecte.json
 ```
 
 Pour ajouter une couche, ajoutez une entrée au tableau `LAYERS` de `js/data.js`. Elle doit avoir un identifiant, un thème, un type (`circle`, `line` ou `fill`), une couleur, une fonction `live()` qui renvoie un GeoJSON et une fonction `popup()`. Elle apparaît alors dans le panneau, dans la collecte et dans l'onglet Données.

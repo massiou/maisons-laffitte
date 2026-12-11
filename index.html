@@ -6,6 +6,11 @@
 <title>Maisons-Laffitte en cartes</title>
 <meta name="description" content="La carte de Maisons-Laffitte construite à partir des données publiques ouvertes : transports, écoles, défibrillateurs, urbanisme, risques, commerces, et une fiche complète pour chaque adresse.">
 <meta name="theme-color" content="#12355b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ML en cartes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
@@ -14,6 +19,8 @@
 </head>
 <body>
 <div id="map" role="region" aria-label="Carte de Maisons-Laffitte"></div>
+<div id="map2" aria-hidden="true" hidden></div>
+<div id="swipe" hidden><span class="lbl l">1950-1965</span><button type="button" id="swipeh" aria-label="Déplacer la séparation entre 1950 et aujourd’hui"><span></span></button><span class="lbl r">Aujourd’hui</span></div>
 
 <header class="omni">
   <form class="searchbox" id="search" role="search" autocomplete="off">
@@ -38,6 +45,7 @@
 <div class="fabs">
   <button class="fab" id="locate" type="button" aria-label="Ma position" title="Ma position"></button>
   <button class="fab" id="basemap" type="button" aria-label="Photo aérienne" title="Photo aérienne"></button>
+  <button class="fab" id="compare" type="button" aria-label="Comparer avec 1950" title="Comparer avec 1950" aria-pressed="false"></button>
 </div>
 <div id="tip" class="tip" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

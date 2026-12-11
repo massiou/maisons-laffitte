@@ -1,0 +1,15 @@
+{
+  "name": "Maisons-Laffitte en cartes",
+  "short_name": "ML en cartes",
+  "description": "La carte de Maisons-Laffitte à partir des données publiques ouvertes.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#12355b",
+  "theme_color": "#12355b",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
