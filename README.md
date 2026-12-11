@@ -1,0 +1,122 @@
+# Maisons-Laffitte en cartes
+
+Un site cartographique pour les habitants de Maisons-Laffitte (78), construit uniquement à partir de données publiques ouvertes. Il n'y a ni serveur ni base de données : c'est un site statique qui interroge directement les API publiques, avec une copie hebdomadaire des données en secours.
+
+## Ce que fait le site
+
+- **Carte** : 25 couches classées par thème, sur fond Plan IGN ou photo aérienne, avec le cadastre en option.
+  - Urbanisme : zonage du PLU, zone inondable (PPRI) et anciennes carrières, monuments et sites protégés, secteurs bruyants, quartiers IRIS.
+  - Se déplacer : arrêts de bus et gares, aménagements cyclables, pistes cavalières, stationnement vélo, bornes de recharge.
+  - Santé et urgences : défibrillateurs, pharmacies, médecins.
+  - Écoles, sport, loisirs : écoles, collèges, lycées, équipements sportifs, aires de jeux.
+  - Vie quotidienne : commerces, restaurants, services publics, points de tri, toilettes et fontaines.
+  - Nature et patrimoine : parcs et jardins, patrimoine.
+  - Logement (après collecte) : prix au m² par section cadastrale, accidents de la route.
+- **Mon adresse** : on tape une adresse ou on clique sur la carte, et on obtient une fiche avec :
+  - la parcelle et la zone du PLU, avec le lien vers son règlement ;
+  - le PPRI, les protections patrimoniales et les secteurs bruyants ;
+  - les risques à l'adresse (Géorisques) ;
+  - les écoles, l'arrêt, le défibrillateur, la pharmacie et la borne les plus proches ;
+  - le prix médian du secteur ;
+  - la zone accessible en 10 ou 20 minutes à pied.
+- **En direct** : niveau de la Seine (Hub'Eau), dernier contrôle de l'eau du robinet, prochains départs en temps réel (avec une clé PRIM).
+- **Données** : la liste de chaque source, avec sa licence et le nombre d'objets chargés.
+
+## Lancer le site sur son ordinateur
+
+```bash
+cd maisons-laffitte-carte
+python3 -m http.server 8000
+# puis ouvrir http://localhost:8000
+```
+
+Il faut passer par un petit serveur local : en ouvrant `index.html` directement depuis le disque, le site fonctionne, mais il ne peut pas lire le dossier `data/`.
+
+## Mettre le site en ligne gratuitement (GitHub Pages)
+
+1. Créez un dépôt GitHub et poussez-y ce dossier.
+2. Dans *Settings > Pages*, choisissez *Source : GitHub Actions*.
+3. Dans l'onglet *Actions*, lancez « Collecte des données et publication ».
+
+Le workflow tourne ensuite chaque lundi. Après une modification du code, relancez-le à la main depuis l'onglet *Actions* pour republier le site. Il fige toutes les couches dans `data/` avec `scripts/snapshot.mjs`, calcule les couches lourdes avec `scripts/collecte.py`, enregistre le résultat, puis publie le site.
+
+Pour lancer la collecte à la main :
+
+```bash
+node scripts/snapshot.mjs     # Node 18 ou plus récent
+python3 scripts/collecte.py   # Python 3.9 ou plus récent, sans dépendance
+```
+
+## Comment les données sont chargées
+
+Pour chaque couche, le site cherche d'abord `data/<couche>.geojson`. S'il ne le trouve pas, il interroge l'API en direct et garde la réponse 24 heures dans le navigateur.
+
+Sans collecte, toutes les couches marchent sauf « Prix de vente » et « Accidents ». Ces deux-là demandent des fichiers trop lourds pour un navigateur, et les serveurs de fichiers de data.gouv.fr ne les autorisent pas depuis une page web.
+
+Les serveurs OpenStreetMap (Overpass) sont souvent saturés. La collecte hebdomadaire évite ce problème aux visiteurs.
+
+## Sources et licences
+
+| Couche ou fonction | Source | Licence |
+|---|---|---|
+| Fond Plan IGN, photo aérienne, cadastre, géocodage, isochrones, contours IRIS | IGN, Géoplateforme | Licence Ouverte 2.0 |
+| Contour de la commune | API Découpage administratif (geo.api.gouv.fr) | Licence Ouverte 2.0 |
+| Zonage PLU, servitudes (PPRI, monuments), prescriptions, secteurs bruyants | Géoportail de l'urbanisme, via l'API Carto de l'IGN | Licence Ouverte 2.0 |
+| Parcelle | API Carto, module cadastre | Licence Ouverte 2.0 |
+| Risques à l'adresse, catastrophes naturelles | API Géorisques | Licence Ouverte 2.0 |
+| Arrêts et lignes | Île-de-France Mobilités | Licence Mobilités IDFM |
+| Départs en temps réel | PRIM, Île-de-France Mobilités (clé gratuite) | Licence Mobilités IDFM |
+| Défibrillateurs | Géo'DAE (ministère de la Santé), API tabulaire data.gouv.fr | Licence Ouverte 2.0 |
+| Bornes de recharge | Fichier consolidé IRVE, API tabulaire data.gouv.fr | Licence Ouverte 2.0 |
+| Écoles, collèges, lycées | Annuaire de l'Éducation nationale | Licence Ouverte 2.0 |
+| Équipements sportifs | Data ES, ministère des Sports | Licence Ouverte 2.0 |
+| Niveau de la Seine, qualité de l'eau | Hub'Eau | Licence Ouverte 2.0 |
+| Commerces, santé, parcs, pistes, patrimoine, tri, aires de jeux | OpenStreetMap (Overpass) | ODbL : citer la source, partager à l'identique |
+| Prix immobiliers | DVF géolocalisées (DGFiP / Etalab) | Licence Ouverte 2.0 + conditions DVF |
+| Accidents | Fichiers BAAC (ONISR) | Licence Ouverte 2.0 |
+| Population par quartier | INSEE, base infracommunale | Licence Ouverte 2.0 |
+
+### Quelques précautions
+
+- **DVF** : les conditions d'utilisation interdisent la réidentification des personnes et l'indexation des données par les moteurs de recherche. Le site n'affiche donc que des médianes par section cadastrale, calculées sur au moins 5 ventes, jamais de vente individuelle.
+- **OpenStreetMap** : la mention « © contributeurs OpenStreetMap » doit rester visible. Une base dérivée publiée doit l'être sous ODbL.
+- **Écoles** : la carte scolaire n'est pas publiée. Le site indique l'école la plus proche, qui n'est pas forcément l'école de secteur, et il le dit.
+- **Distances** : elles sont calculées à vol d'oiseau, et le temps de marche est estimé (75 m par minute avec 30 % de détour). L'isochrone, elle, suit le réseau piéton réel (IGN).
+
+## Horaires en temps réel (PRIM)
+
+1. Créez un compte gratuit sur <https://prim.iledefrance-mobilites.fr> et générez une clé.
+2. Collez-la dans « En direct > Clé d'accès PRIM ». Elle reste dans votre navigateur.
+
+Pour que les habitants n'aient rien à saisir, déployez le relais `relais-prim/worker.js` sur Cloudflare Workers (offre gratuite) avec la variable secrète `PRIM_KEY`. Indiquez ensuite son adresse dans le champ « Relais ».
+
+## Ce qui manque (données non ouvertes)
+
+- calendrier et secteurs de collecte des déchets (compétence de l'agglomération Saint Germain Boucles de Seine) ;
+- carte scolaire ;
+- arbres de la ville ;
+- stationnement et zones bleues ;
+- travaux ;
+- agenda municipal ;
+- marchés ;
+- bureaux de vote. Le fichier national des contours existe, mais il est très lourd : ce sera une prochaine étape de la collecte.
+
+La commune a une page sur data.gouv.fr, sans aucun jeu de données. Un modèle de courrier pour demander l'ouverture de ces données est dans `docs/demande-ouverture-donnees.md`.
+
+Les commerces, parcs, aires de jeux et toilettes viennent d'OpenStreetMap : chacun peut les compléter sur openstreetmap.org, et ils apparaîtront sur le site à la collecte suivante.
+
+## Organisation du code
+
+```
+index.html              page unique
+css/style.css           styles (clair et sombre, mobile d'abord)
+js/data.js              sources, catalogue des couches, appels aux API (sans DOM, réutilisé par Node)
+js/app.js               carte MapLibre, panneau, fiche adresse, direct
+scripts/snapshot.mjs    fige les couches dans data/
+scripts/collecte.py     DVF, accidents, population IRIS
+relais-prim/worker.js   relais facultatif pour les horaires temps réel
+.github/workflows/      collecte hebdomadaire et publication GitHub Pages
+docs/                   courrier de demande d'ouverture
+```
+
+Pour ajouter une couche, ajoutez une entrée au tableau `LAYERS` de `js/data.js`. Elle doit avoir un identifiant, un thème, un type (`circle`, `line` ou `fill`), une couleur, une fonction `live()` qui renvoie un GeoJSON et une fonction `popup()`. Elle apparaît alors dans le panneau, dans la collecte et dans l'onglet Données.
