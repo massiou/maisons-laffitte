@@ -213,7 +213,26 @@ function refreshUI() {
 const sheet = $('#sheet'), body = $('#view'), head = $('#sheethead');
 const stack = [];
 let current = null;
+// Mesure volontaire, locale, sans adresse, identifiant ni transmission.
+function recordUsage(kind) {
+  try {
+    if(localStorage.getItem('ml.usage.enabled')!=='yes')return;
+    const counts=JSON.parse(localStorage.getItem('ml.usage.counts')||'{}');
+    counts[kind]=(Number(counts[kind])||0)+1;
+    localStorage.setItem('ml.usage.counts',JSON.stringify(counts));
+  } catch {}
+}
+function usagePanel(el) {
+  const draw=()=>{
+    let enabled=false,counts={};
+    try { enabled=localStorage.getItem('ml.usage.enabled')==='yes';counts=JSON.parse(localStorage.getItem('ml.usage.counts')||'{}'); }catch{}
+    el.innerHTML=`<h3>Statistiques locales facultatives</h3><p class="note">Aucune transmission. Compteurs de catégories de vues uniquement, sans adresse ni recherche. Désactivé par défaut.</p><label><input type="checkbox" id="usage-opt" ${enabled?'checked':''}> Activer mes compteurs locaux</label><p class="small">${enabled?Object.entries(counts).map(([k,v])=>esc(k)+': '+esc(v)).join(' · '):'Mesure désactivée'}</p><button class="btn ghost" id="usage-clear">Effacer les compteurs</button>`;
+    el.querySelector('#usage-opt').onchange=e=>{try{localStorage.setItem('ml.usage.enabled',e.target.checked?'yes':'no');if(!e.target.checked)localStorage.removeItem('ml.usage.counts');}catch{}draw();};
+    el.querySelector('#usage-clear').onclick=()=>{try{localStorage.removeItem('ml.usage.counts');}catch{}draw();};
+  };draw();
+}
 function show(view, opt = {}) {
+  recordUsage(view === HOME ? 'accueil' : view === QUARTIER_ENTRY ? 'quartier' : view.category ? 'categorie' : view.title === 'Adresse' ? 'adresse' : 'autre');
   if (current && !opt.replace) stack.push(current);
   activeCategory = view.category || null;
   applyFilters();
@@ -609,23 +628,26 @@ async function partager(hash, titre) {
 /* ---------- signalement (note OpenStreetMap) ---------- */
 function reportView(ll, contexte, osm) {
   return { title: 'Signaler une erreur', render(el) {
+    if (!osm) { el.innerHTML = `<div class="card"><h3>Signaler au producteur</h3><p>Cette donnée ne provient pas d’OpenStreetMap. Consultez sa source officielle pour demander une correction.</p><button class="btn" id="report-source">Voir les sources</button></div>`; el.querySelector('#report-source').onclick=()=>show(SOURCES_VIEW,{snap:'full'}); return; }
     el.innerHTML = `
       <div class="hero"><h1 style="font-size:21px">Une information est fausse ou manque ?</h1>
         <p>Votre message est déposé comme <b>note publique</b> sur OpenStreetMap, à cet endroit précis. Les contributeurs bénévoles de la carte la vérifient et corrigent. ${osm ? '' : 'Pour ce type de donnée (source officielle), la note sert de signalement : la correction dépend du producteur indiqué en bas de la fiche.'}</p></div>
       <div class="card">
         <label class="field">Qu’est-ce qui ne va pas ?<textarea id="rtxt" rows="5" maxlength="1500" placeholder="Exemple : cette pharmacie a fermé ; l’entrée est rue X ; les horaires ont changé…" style="min-height:120px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--soft);color:var(--ink);font:inherit;font-size:16px;resize:vertical"></textarea></label>
         <p class="note">N’indiquez pas d’informations personnelles : la note est visible par tous, sans compte.</p>
-        <div class="row" style="margin-top:10px"><button class="btn" type="button" id="rsend">${icon('flag', 18)}Envoyer la note</button></div>
+        <label class="field"><input type="checkbox" id="rconsent"> Je comprends que le texte et la position seront publics.</label><div class="row" style="margin-top:10px"><button class="btn" type="button" id="rsend">${icon('flag', 18)}Envoyer la note</button></div>
         <p class="note" id="rres"></p></div>`;
     $('#rsend').addEventListener('click', async () => {
+      if (!el.querySelector('#rconsent').checked) { el.querySelector('#rres').textContent='Confirmez la publication publique.'; return; }
       const t = $('#rtxt').value.trim();
       if (t.length < 10) { $('#rres').textContent = 'Décrivez le problème en quelques mots (10 caractères minimum).'; return; }
       $('#rsend').disabled = true; $('#rres').textContent = 'Envoi…';
       try {
-        const j = await Q.noteOSM(ll[0], ll[1], `${t}\n\n[${contexte}] — signalé via « Maisons-Laffitte en cartes »`);
+        const j = await Q.noteOSM(ll[0], ll[1], `${t}\n\nSignalé via « Maisons-Laffitte en cartes »`);
+        if (!el.isConnected) return;
         const id = j && j.properties && j.properties.id;
         $('#rres').innerHTML = `Merci, la note est publiée${id ? ` : <a href="https://www.openstreetmap.org/note/${encodeURIComponent(id)}" target="_blank" rel="noopener">voir la note n° ${esc(id)}</a>` : '.'}`;
-      } catch (e) { $('#rres').textContent = 'Envoi impossible pour le moment. Réessayez plus tard.'; $('#rsend').disabled = false; }
+      } catch (e) { if (!el.isConnected) return; $('#rres').textContent = 'Envoi impossible pour le moment. Réessayez plus tard.'; $('#rsend').disabled = false; }
     });
   } };
 }
@@ -1035,6 +1057,7 @@ const SOURCES_VIEW = { title: 'Sources des données', render(el) {
       <div class="row"><button class="btn ghost" type="button" id="copylink">${icon('link', 17)}Copier le lien</button><button class="btn ghost" type="button" id="copyembed">${icon('copy', 17)}Copier le code</button></div></div>
     <div class="card"><h3>${bub('triangle-alert', '#b45309', true)}Pas encore ouvert</h3><p class="small" style="margin:0">Calendrier de collecte des déchets par rue, carte scolaire, arbres de la ville, stationnement, liste des travaux, agenda municipal. La commune ne publie aucun jeu de données sur data.gouv.fr.</p></div>
     <div class="card"><h3>${bub('landmark', '#12355b', true)}Site officiel de la ville</h3><p class="small" style="margin:0">Marché, encombrants, collecte des DEEE, horaires de la mairie et liens vers les travaux viennent de <a href="${esc(VILLE.site)}" target="_blank" rel="noopener">maisonslaffitte.fr</a>. Ce sont des informations publiées par la mairie, pas des données ouvertes : elles ont été relevées à la main le ${esc(VILLE.releve)} et peuvent changer.</p></div>`;
+  const usage=document.createElement('div'); usage.className='card'; el.appendChild(usage); usagePanel(usage);
   fillFreshness(el);
   $('#vuelink').value = urlVue(false);
   $('#embedcode').value = `<iframe src="${urlVue(true)}" width="100%" height="480" style="border:0;border-radius:12px" loading="lazy" title="Carte de Maisons-Laffitte"></iframe>`;
