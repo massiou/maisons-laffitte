@@ -241,3 +241,9 @@ body.embed .omni { width: min(360px, calc(100% - 20px)); left: 10px; top: 10px; 
   .printonly { display: block; }
   a { color: #000; }
 }
+
+/* Accessibilité : focus clavier, cibles tactiles et mouvements réduits. */
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
+.sheet .btn, .sheet .list button, .sheet .seg button { min-height: 44px; }
+.sheet .row { flex-wrap: wrap; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
