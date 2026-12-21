@@ -359,10 +359,33 @@ function openHomeCategory(label) {
   const cat = CATEGORIES.find(c => c.label === label);
   if (cat) show(categoryView(cat), { snap: 'half' });
 }
+const LOCAL_ADDRESS = 'ml.address.v1', LOCAL_PLACES = 'ml.places.v1';
+function readLocal(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } }
+function writeLocal(key, value) { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); return true; } catch { toast('Stockage local indisponible.'); return false; } }
+function savedAddress() {
+  const a = readLocal(LOCAL_ADDRESS, null);
+  return a && Number.isFinite(a.lon) && Number.isFinite(a.lat) && Math.abs(a.lon)<=180 && Math.abs(a.lat)<=90 && typeof a.label === 'string' ? a : null;
+}
+function savedPlaces() {
+  const p = readLocal(LOCAL_PLACES, []);
+  return Array.isArray(p) ? p.filter(x => x && typeof x.title === 'string' && typeof x.hash === 'string' && /^lieu-[a-z0-9-]+@-?\d+\.\d+,-?\d+\.\d+$/.test(x.hash)) : [];
+}
 const QUARTIER_ENTRY = { title: 'Mon quartier', render(el) {
-  el.innerHTML = '<div class="hero"><h1>Votre adresse</h1><p>Recherchez une adresse ou touchez la carte pour consulter les services proches, les risques et les informations locales.</p></div><div class="row"><button class="btn" type="button" id="home-address">Rechercher une adresse</button><button class="btn ghost" type="button" id="home-map">Choisir sur la carte</button></div>';
+  const a = savedAddress(), places = savedPlaces();
+  el.innerHTML = `<div class="hero"><h1>Mon quartier</h1><p>Votre adresse et vos lieux utiles, enregistrés uniquement dans ce navigateur.</p></div>
+    ${a ? `<div class="card"><h3>Mon adresse</h3><p>${esc(a.label)}</p><div class="row"><button class="btn" id="saved-open">Voir mon quartier</button><button class="btn ghost" id="saved-remove">Supprimer</button></div></div>` : ''}
+    <div class="row"><button class="btn" type="button" id="home-address">${a ? 'Changer d’adresse' : 'Rechercher une adresse'}</button><button class="btn ghost" type="button" id="home-map">Choisir sur la carte</button></div>
+    <div class="sec">Mes lieux favoris</div><div class="card"><ul class="list" id="saved-places">${places.map((p,i) => `<li><div><span class="t"><a href="#${esc(p.hash)}">${esc(p.title)}</a></span><button class="btn ghost" data-share="${i}">Partager</button><button class="btn ghost" data-remove="${i}" aria-label="Retirer ${esc(p.title)}">Retirer</button></div></li>`).join('') || '<li><div>Aucun favori. Enregistrez un lieu depuis sa fiche.</div></li>'}</ul></div>`;
   el.querySelector('#home-address').addEventListener('click', () => q.focus());
   el.querySelector('#home-map').addEventListener('click', () => { if (mobile()) snap('peek'); else hidePanel(true); });
+  el.querySelector('#saved-open')?.addEventListener('click', () => addressView(a.lon,a.lat,a.label,{cle:a.cle}));
+  el.querySelector('#saved-remove')?.addEventListener('click', () => { if(writeLocal(LOCAL_ADDRESS,null)) show(QUARTIER_ENTRY,{replace:true}); });
+  el.querySelector('#saved-places').addEventListener('click', e => {
+    const b = e.target.closest('[data-remove],[data-share]');
+    if (!b) return;
+    if (b.dataset.share != null) { const p=places[+b.dataset.share]; partager(p.hash,p.title); }
+    else if(writeLocal(LOCAL_PLACES,places.filter((_,i)=>i!==+b.dataset.remove))) show(QUARTIER_ENTRY,{replace:true});
+  });
 } };
 function homeActionView(id) {
   const action = HOME_ACTIONS.find(a => a.id === id);
@@ -504,12 +527,17 @@ function placeView(f, L, at) {
         <p class="note"><a href="https://www.google.com/maps/dir/?api=1&destination=${ll[1]},${ll[0]}&travelmode=transit" target="_blank" rel="noopener">En transports en commun (Google Maps)</a></p></div>
       <div class="row" style="margin:4px 0 12px">
         <button class="btn" type="button" id="toaddr">${icon('house', 18)}Tout sur cet endroit</button>
+        <button class="btn ghost" type="button" id="favorite">Enregistrer ce lieu</button>
         <button class="btn ghost" type="button" id="share">${icon('share-2', 18)}Partager</button>
         <button class="btn ghost" type="button" id="report">${icon('flag', 18)}Signaler une erreur</button>
       </div>
       <p class="note">Source : <a href="${esc(safeUrl(L.url))}" target="_blank" rel="noopener">${esc(L.src)}</a> · ${esc(L.lic)} · <span data-freshness="${esc(L.id)}">Date de collecte inconnue</span></p>`;
     fillFreshness(el);
     $('#toaddr').addEventListener('click', () => addressView(ll[0], ll[1], null, { fromClick: true }));
+    const fav = el.querySelector('#favorite');
+    const favLabel = () => { fav.textContent = savedPlaces().some(p=>p.hash===hash) ? 'Retirer des favoris' : 'Enregistrer ce lieu'; };
+    favLabel();
+    fav.addEventListener('click', () => { const p=savedPlaces(); if(writeLocal(LOCAL_PLACES,p.some(x=>x.hash===hash)?p.filter(x=>x.hash!==hash):[...p,{hash,title:String(title)}])) favLabel(); });
     $('#share').addEventListener('click', () => partager(hash, title));
     $('#report').addEventListener('click', () => show(reportView(ll, `${L.label} : ${title}`, L.src === 'OpenStreetMap'), { snap: 'full' }));
     $('#rseg').addEventListener('click', e => {
@@ -614,7 +642,11 @@ const NEAR = [
   { id: 'pharmacies', label: 'Pharmacie', pick: () => true },
   { id: 'jeux', label: 'Aire de jeux', pick: () => true },
   { id: 'irve', label: 'Borne de recharge', pick: () => true, sub: p => p.kw ? p.kw + ' kW' : '' },
-  { id: 'sport', label: 'Équipement sportif', pick: () => true, sub: p => p.type }
+  { id: 'sport', label: 'Équipement sportif', pick: () => true, sub: p => p.type },
+  { id: 'sante', label: 'Professionnel de santé', pick: () => true },
+  { id: 'commerces', label: 'Commerce', pick: () => true },
+  { id: 'services', label: 'Service', pick: () => true },
+  { id: 'tri', label: 'Point de tri', pick: () => true }
 ];
 function nearest(data, pick, ll) {
   let best = null, bd = Infinity;
@@ -700,6 +732,7 @@ async function renderAddress(el, lon, lat, label, opt) {
       ${bruit.length ? `<span class="pill">${icon('volume-2', 14)}Secteur bruyant</span>` : ''}
     </div>
     <div class="row noprint" style="margin:2px 0 4px">
+      <button class="btn" type="button" id="asave">Enregistrer comme mon adresse</button>
       <button class="btn ghost" type="button" id="ashare">${icon('share-2', 17)}Partager</button>
       <button class="btn ghost" type="button" id="aprint">${icon('printer', 17)}Imprimer</button>
       <button class="btn ghost" type="button" id="areport">${icon('flag', 17)}Signaler</button>
@@ -730,8 +763,8 @@ async function renderAddress(el, lon, lat, label, opt) {
 
   h += `<div class="card"><h3>${bub('footprints', '#0f8a5f', true)}À pied d’ici</h3>
     <div class="row"><div class="seg" id="isoseg" role="group" aria-label="Zone accessible à pied"><button type="button" data-m="5" aria-pressed="false">5 min</button><button type="button" data-m="10" aria-pressed="false">10 min</button><button type="button" data-m="15" aria-pressed="false">15 min</button></div></div>
-    <p class="note">Affiche sur la carte la zone accessible à pied, par le réseau des rues (IGN).</p></div>`;
-  h += `<div class="card"><h3>${bub('map-pin', '#d0202f', true)}Le plus proche</h3><ul class="list" id="near"><li><div><span class="t"><small>Calcul en cours…</small></span></div></li></ul>
+    <p class="note">Affiche sur la carte la zone accessible à pied, par le réseau des rues (IGN).</p><p id="isostatus" role="status"></p><ul class="list" id="isoplaces"></ul></div>`;
+  h += `<div class="card"><h3>${bub('map-pin', '#d0202f', true)}Services de mon quartier</h3><ul class="list" id="near"><li><div><span class="t"><small>Calcul en cours…</small></span></div></li></ul>
     <p class="note">Distances à vol d’oiseau, temps de marche estimé. La carte scolaire n’est pas publiée : l’école la plus proche n’est pas forcément celle du secteur.</p></div>`;
   h += '<div class="card" id="prixcard" hidden></div>';
   h += `<div class="card" id="dechets"><h3>${bub('recycle', '#4d7c0f', true)}Déchets</h3><div class="skel"></div></div>`;
@@ -742,6 +775,11 @@ async function renderAddress(el, lon, lat, label, opt) {
   el.innerHTML = h;
   const hashA = 'adresse@' + lon.toFixed(5) + ',' + lat.toFixed(5);
   setHash(hashA);
+  const save = el.querySelector('#asave');
+  const same = () => { const a=savedAddress(); return a && a.lon===lon && a.lat===lat; };
+  const saveLabel = () => { save.textContent = same() ? 'Retirer mon adresse' : 'Enregistrer comme mon adresse'; };
+  saveLabel();
+  save.addEventListener('click', () => { if(writeLocal(LOCAL_ADDRESS,same()?null:{lon,lat,label,cle:opt.cle||null})) saveLabel(); });
   $('#ashare').addEventListener('click', () => partager(hashA, label));
   $('#aprint').addEventListener('click', () => window.print());
   $('#areport').addEventListener('click', () => show(reportView(ll, 'Adresse : ' + label, true), { snap: 'full' }));
@@ -756,16 +794,35 @@ async function renderAddress(el, lon, lat, label, opt) {
   setParcel(cands[0] || null);
   const alt = document.getElementById('altparc');
   if (alt) alt.addEventListener('click', e => { const b2 = e.target.closest('[data-i]'); if (b2) { pickParcel(+b2.dataset.i); map.fitBounds(bounds(cands[+b2.dataset.i].geometry), { padding: 80, maxZoom: 18.5 }); } });
-  document.getElementById('isoseg').addEventListener('click', async e => {
-    const b2 = e.target.closest('[data-m]'); if (!b2) return;
-    const on = b2.getAttribute('aria-pressed') !== 'true';
-    el.querySelectorAll('#isoseg button').forEach(x => x.setAttribute('aria-pressed', on && x === b2));
-    if (!on) { map.getSource('iso').setData(fc([])); return; }
+  let isoVersion=0;
+  el.querySelector('#isoseg').addEventListener('click', async e => {
+    const b2=e.target.closest('[data-m]'); if(!b2)return;
+    const version=++isoVersion, on=b2.getAttribute('aria-pressed')!=='true';
+    const status=el.querySelector('#isostatus'), list=el.querySelector('#isoplaces');
+    el.querySelectorAll('#isoseg button').forEach(x=>x.setAttribute('aria-pressed',on&&x===b2));
+    map.getSource('iso').setData(fc([])); list.replaceChildren(); status.textContent='';
+    if(!on)return;
+    status.textContent='Calcul en cours…';
     try {
-      const j = await Q.isochrone(lon, lat, +b2.dataset.m);
-      map.getSource('iso').setData(fc([{ type: 'Feature', properties: {}, geometry: j.geometry }]));
-      map.fitBounds(bounds(j.geometry), { padding: 40, duration: 900 });
-    } catch (err) { toast('Calcul d’itinéraire indisponible pour le moment.'); }
+      const j=await Q.isochrone(lon,lat,+b2.dataset.m);
+      if(!el.isConnected||version!==isoVersion)return;
+      if(!j.geometry||!['Polygon','MultiPolygon'].includes(j.geometry.type))throw Error('iso');
+      map.getSource('iso').setData(fc([{type:'Feature',properties:{},geometry:j.geometry}]));
+      map.fitBounds(bounds(j.geometry),{padding:40,duration:900});
+      const ids=[...new Set(NEAR.map(n=>n.id))];
+      const data=await Promise.allSettled(ids.map(id=>loadLayer(L_(id))));
+      if(!el.isConnected||version!==isoVersion)return;
+      const matches=[];
+      data.forEach((r,i)=>{if(r.status==='fulfilled')for(const f of r.value.features)if(f.geometry.type==='Point'&&inGeom(f.geometry.coordinates,j.geometry))matches.push({f,L:L_(ids[i]),d:dist(ll,f.geometry.coordinates)});});
+      matches.sort((a,b)=>a.d-b.d);
+      status.textContent=matches.length+' lieux recensés dans la zone IGN'+(data.some(r=>r.status==='rejected')?' (sources partielles)':'')+(matches.length>40?' — 40 premiers affichés':'')+'.';
+      list.innerHTML=matches.slice(0,40).map((x,i)=>`<li><button type="button" data-iso="${i}"><span class="t"><b>${esc(nameOf(x.f.properties,x.L))}</b><small>${esc(x.L.label)}</small></span><span class="d">${distTxt(x.d)}</span></button></li>`).join('');
+      list.onclick=e=>{const b=e.target.closest('[data-iso]');if(b){const x=matches[+b.dataset.iso];openPlace(x.f,x.L);}};
+    } catch(err) {
+      if(!el.isConnected||version!==isoVersion)return;
+      status.textContent='Zone IGN indisponible. Consultez les distances estimées ci-dessous.';
+      el.querySelectorAll('#isoseg button').forEach(x=>x.setAttribute('aria-pressed','false'));
+    }
   });
 
   // Plus proches (couches chargées sans les afficher)
