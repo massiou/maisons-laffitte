@@ -66,13 +66,15 @@ const interactive = () => [...overlay.point, ...overlay.line, ...overlay.fill].f
 
 /* ---------- filtres : accessible en fauteuil, ouvert maintenant ---------- */
 const filters = { pmr: false, ouvert: false };
+let activeCategory = null;
 const PMR_LAYERS = ['arrets', 'sport', 'irve', 'pharmacies', 'sante', 'commerces', 'restos', 'services', 'pratique', 'jeux'];
 const OPEN_LAYERS = ['pharmacies', 'sante', 'commerces', 'restos', 'services'];
 function filtered(L, data) {
-  if (L.type !== 'circle' || (!filters.pmr && !filters.ouvert)) return data;
+  if (L.type !== 'circle' || (!filters.pmr && !filters.ouvert && (!activeCategory || activeCategory.layer !== L.id))) return data;
   const now = new Date();
   return fc(data.features.filter(f => {
     const p = f.properties;
+    if (activeCategory && activeCategory.layer === L.id && (f.geometry.type !== 'Point' || !activeCategory.pick(p))) return false;
     if (filters.pmr && PMR_LAYERS.includes(L.id) && !/oui|partiel/.test(accessibilite(p, L.id))) return false;
     if (filters.ouvert && OPEN_LAYERS.includes(L.id)) { const e = etatOuverture(p.opening_hours, now); if (!e || !e.ouvert) return false; }
     return true;
@@ -99,8 +101,9 @@ async function toggleFilter(k) {
     await Promise.all((k === 'ouvert' ? ['pharmacies', 'commerces', 'restos'] : ['arrets', 'pharmacies', 'commerces']).map(id => setLayer(L_(id), true, true)));
   }
   const n = applyFilters();
+  if (current && current.refreshResults) current.refreshResults();
   clearInterval(openTimer);
-  if (filters.ouvert) openTimer = setInterval(applyFilters, 60000);
+  if (filters.ouvert) openTimer = setInterval(() => { applyFilters(); if (current && current.refreshResults) current.refreshResults(); }, 60000);
   if (filters[k]) toast(k === 'ouvert' ? `${n} lieux affichés : seuls les lieux ouverts en ce moment, d’après leurs horaires OpenStreetMap.` : `${n} lieux affichés : accessibles en fauteuil, totalement ou en partie, quand l’information existe.`, 4500);
   else toast(k === 'ouvert' ? 'Filtre « ouvert maintenant » retiré' : 'Filtre « accessible » retiré', 1800);
 }
@@ -212,6 +215,8 @@ const stack = [];
 let current = null;
 function show(view, opt = {}) {
   if (current && !opt.replace) stack.push(current);
+  activeCategory = view.category || null;
+  applyFilters();
   current = view;
   head.innerHTML = (stack.length ? `<button class="icbtn" type="button" id="hb" aria-label="Retour">${icon('chevron-left', 22)}</button>` : '') +
     `<h2>${esc(view.title)}</h2><button class="icbtn" type="button" id="hx" aria-label="Réduire le panneau">${icon('x', 20)}</button>`;
@@ -321,14 +326,59 @@ function pratiqueCard(el) {
   });
 }
 /* ---------- vue : accueil ---------- */
+const HOME_ACTIONS = [
+  { id: 'proximite', title: 'Autour de moi', desc: 'Santé, commerces et services proches', icon: 'map-pin', color: '#12355b' },
+  { id: 'quartier', title: 'Mon quartier', desc: 'Les informations utiles à votre adresse', icon: 'house', color: '#0f8a5f' },
+  { id: 'pratique', title: 'Vie pratique', desc: 'Marché, déchets et services publics', icon: 'recycle', color: '#0e7490' },
+  { id: 'mobilite', title: 'Se déplacer', desc: 'Transports, vélo et itinéraires', icon: 'bus', color: '#1d4ed8' }
+];
+function openHomeCategory(label) {
+  const cat = CATEGORIES.find(c => c.label === label);
+  if (cat) show(categoryView(cat), { snap: 'half' });
+}
+const QUARTIER_ENTRY = { title: 'Mon quartier', render(el) {
+  el.innerHTML = '<div class="hero"><h1>Votre adresse</h1><p>Recherchez une adresse ou touchez la carte pour consulter les services proches, les risques et les informations locales.</p></div><div class="row"><button class="btn" type="button" id="home-address">Rechercher une adresse</button><button class="btn ghost" type="button" id="home-map">Choisir sur la carte</button></div>';
+  el.querySelector('#home-address').addEventListener('click', () => q.focus());
+  el.querySelector('#home-map').addEventListener('click', () => { if (mobile()) snap('peek'); else hidePanel(true); });
+} };
+function homeActionView(id) {
+  const action = HOME_ACTIONS.find(a => a.id === id);
+  const labels = id === 'mobilite' ? ['Arrêts et gare', 'Stationnement vélo', 'Bornes de recharge'] :
+    id === 'pratique' ? ['Points de tri', 'Toilettes publiques', 'Points d’eau', 'Mairie'] :
+    ['Pharmacies', 'Médecins', 'Défibrillateurs', 'Boulangeries', 'Commerces', 'Aires de jeux', 'Bibliothèques'];
+  return { title: action.title, render(el) {
+    el.innerHTML = `<div class="hero"><h1>${esc(action.title)}</h1><p>${esc(action.desc)}.</p></div>
+      ${id === 'proximite' ? '<button class="btn" type="button" id="home-locate">Utiliser ma position</button><p class="note">Sans localisation, les résultats utilisent l’adresse affichée ou le centre de la carte.</p>' : ''}
+      <div class="sec">Trouver un lieu</div><div class="card"><ul class="list">${labels.map(label => {
+        const c = CATEGORIES.find(x => x.label === label); if (!c) return '';
+        const L = L_(c.layer);
+        return `<li><button type="button" data-cat="${esc(label)}">${bub(L.icon, L.color)}<span class="t"><b>${esc(label)}</b></span>${icon('chevron-right', 18)}</button></li>`;
+      }).join('')}</ul></div>
+      ${id === 'pratique' ? '<div class="sec">Au quotidien</div><div class="card" id="home-pratique"></div>' : ''}
+      ${id === 'mobilite' ? '<p class="note">Choisissez un lieu pour calculer un itinéraire à pied ou en voiture.</p>' : ''}`;
+    el.addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) openHomeCategory(b.dataset.cat); });
+    const locate = el.querySelector('#home-locate');
+    if (locate) locate.addEventListener('click', () => document.getElementById('locate').click());
+    const pratique = el.querySelector('#home-pratique');
+    if (pratique) pratiqueCard(pratique);
+  } };
+}
 const HOME = { title: 'Maisons-Laffitte', render(el) {
   el.innerHTML = `
-    <div class="hero"><h1>La ville en un coup d’œil</h1>
-      <p>Transports, écoles, santé, urbanisme, risques : cherchez une adresse ou touchez la carte.</p>
-      <div class="stats" id="stats">
+    <div class="hero"><h1>Votre ville au quotidien</h1>
+      <p>Trouvez les services utiles, explorez votre quartier et préparez vos déplacements.</p>
+    </div>
+    <div class="sec">Que souhaitez-vous faire ?</div>
+    <div class="card"><ul class="list" id="home-actions">
+      ${HOME_ACTIONS.map(a => `<li><button type="button" data-action="${a.id}">${bub(a.icon, a.color)}<span class="t"><b>${esc(a.title)}</b><small>${esc(a.desc)}</small></span>${icon('chevron-right', 18)}</button></li>`).join('')}
+    </ul></div>
+    <div class="sec">Accès rapides</div>
+    <div class="card"><ul class="list" id="home-quick">${['Pharmacies', 'Défibrillateurs', 'Arrêts et gare', 'Aires de jeux'].map(label => `<li><button type="button" data-cat="${esc(label)}"><span class="t"><b>${esc(label)}</b></span>${icon('chevron-right', 18)}</button></li>`).join('')}</ul></div>
+    <div class="sec">Explorer la carte</div>
+    <div class="hero"><div class="stats" id="stats">
         <div class="stat"><b>–</b><span>habitants</span></div><div class="stat"><b>–</b><span>km²</span></div><div class="stat"><b>${LAYERS.length}</b><span>couches</span></div>
       </div></div>
-    <div class="sec">Explorer</div>
+    
     <div class="tiles">${GROUPS.map(g => `<button class="tile" type="button" data-g="${g.id}" style="--c:${esc(L_(g.layers[0]).color)}" aria-pressed="${groupOn(g)}">${bub(g.icon, L_(g.layers[0]).color)}${esc(g.label)}</button>`).join('')}
       <button class="tile" type="button" id="alllayers" style="--c:#12355b">${bub('layers', '#12355b', true)}Toutes les couches</button></div>
     <div class="sec">Balades guidées</div>
@@ -341,6 +391,19 @@ const HOME = { title: 'Maisons-Laffitte', render(el) {
     <div class="sec">À propos</div>
     <div class="card"><ul class="list"><li><button type="button" id="gosrc">${bub('info', '#12355b', true)}<span class="t"><b>Sources des données</b><small>${LAYERS.length} couches, toutes publiques et ouvertes</small></span>${icon('chevron-right', 18)}</button></li></ul></div>
     <p class="foot">Données : IGN, Géoportail de l’urbanisme, Géorisques, Île-de-France Mobilités, Éducation nationale, ministère des Sports, Géo’DAE, Hub’Eau, DVF, INSEE, © contributeurs OpenStreetMap. Icônes Lucide.</p>`;
+  el.querySelector('#home-actions').addEventListener('click', e => {
+    const b = e.target.closest('[data-action]');
+    if (!b) return;
+    if (b.dataset.action === 'quartier') {
+      show(QUARTIER_ENTRY, { snap: 'half' });
+    } else {
+      show(homeActionView(b.dataset.action), { snap: 'half' });
+    }
+  });
+  el.querySelector('#home-quick').addEventListener('click', e => {
+    const b = e.target.closest('[data-cat]');
+    if (b) openHomeCategory(b.dataset.cat);
+  });
   el.querySelector('.tiles').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) toggleGroup(b.dataset.g); });
   $('#alllayers').addEventListener('click', () => show(LAYERS_VIEW, { snap: 'full' }));
   $('#balades').addEventListener('click', e => {
@@ -397,7 +460,10 @@ function placeView(f, L, at) {
   const hash = 'lieu-' + L.id + '@' + ll[0].toFixed(5) + ',' + ll[1].toFixed(5);
   return { title: L.label, render(el) {
     setHash(hash);
-    const rws = rows.filter(([, v]) => v !== '' && v !== null && v !== undefined && !(typeof v === 'number' && isNaN(v)));
+    const rws = rows.filter(([k, v]) => (L.type !== 'circle' || !['Adresse', 'Horaires', 'Téléphone'].includes(k)) && v !== '' && v !== null && v !== undefined && !(typeof v === 'number' && isNaN(v)));
+    const address = p.adresse || [p['addr:housenumber'], p['addr:street']].filter(Boolean).join(' ');
+    const phone = String(p.phone || p['contact:phone'] || p.telephone || p.tel || '').trim();
+    const tel = phone.replace(/[\s().-]/g, '');
     const ouv = p.opening_hours ? etatOuverture(p.opening_hours) : null;
     const acc = accessibilite(p, L.id);
     const accTxt = { oui: 'Accessible en fauteuil', partiel: 'Accès partiel en fauteuil', non: 'Non accessible en fauteuil' }[acc];
@@ -407,7 +473,8 @@ function placeView(f, L, at) {
       ${rws.length ? `<div class="card"><dl class="kv">${rws.map(([k, v]) => {
         const val = v && typeof v === 'object' && v.href ? (safeUrl(v.href) ? `<a href="${esc(v.href)}" target="_blank" rel="noopener">${esc(v.text)} ${icon('arrow-up-right', 14).replace('class="ic"', 'class="ic" style="display:inline;vertical-align:-2px"')}</a>` : '') : esc(v);
         return val ? `<dt>${esc(k)}</dt><dd>${val}</dd>` : '';
-      }).join('')}${p.opening_hours && !ouv ? `<dt>Horaires</dt><dd>${esc(p.opening_hours)}</dd>` : ''}</dl></div>` : ''}
+      }).join('')}${L.type !== 'circle' && p.opening_hours && !ouv ? `<dt>Horaires</dt><dd>${esc(p.opening_hours)}</dd>` : ''}</dl></div>` : ''}
+      ${L.type === 'circle' ? `<div class="card"><h3>Informations pratiques</h3><dl class="kv"><dt>Adresse</dt><dd>${esc(address || 'Non renseignée')}</dd><dt>Horaires</dt><dd>${esc(p.opening_hours || 'Non renseignés')}</dd><dt>Accessibilité</dt><dd>${esc(accTxt || 'Non renseignée')}</dd><dt>Téléphone</dt><dd>${/^\+?\d{3,15}$/.test(tel) ? `<a href="tel:${esc(tel)}">${esc(phone)}</a>` : esc(phone || 'Non renseigné')}</dd></dl></div>` : ''}
       <div class="card"><h3>${bub('route', '#1d4ed8', true)}Y aller</h3>
         <div class="row"><div class="seg" id="rseg" role="group" aria-label="Mode de déplacement"><button type="button" data-p="pedestrian" aria-pressed="false">${icon('footprints', 15)} À pied</button><button type="button" data-p="car" aria-pressed="false">${icon('car-front', 15)} En voiture</button></div></div>
         <p class="note" id="rinfo">Depuis ${pin ? 'l’adresse affichée' : me ? 'votre position' : 'votre position (autorisation demandée)'}. Tracé par l’IGN.</p>
@@ -963,14 +1030,23 @@ function renderLive(box) {
 const KIND = { housenumber: 'Adresse', street: 'Rue', locality: 'Lieu-dit', municipality: 'Commune' };
 const q = $('#q'), sugg = $('#sugg'), clearB = $('#clear');
 clearB.innerHTML = icon('x', 18);
-let items = [], sel = -1, qT;
+let items = [], sel = -1, qT, searchVersion = 0;
+function normalizeSearch(t) { return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+function searchCategories(t) {
+  const n = normalizeSearch(t);
+  const intent = { ouvert: /\b(?:ouvert(?:e|es|s)?|maintenant)\b/.test(n), pmr: /\b(?:pmr|accessible|fauteuil)\b/.test(n) };
+  return CATEGORIES.filter(c => c.re.test(t.toLowerCase()) || c.re.test(n))
+    .filter(c => (!intent.ouvert || OPEN_LAYERS.includes(c.layer)) && (!intent.pmr || PMR_LAYERS.includes(c.layer)))
+    .slice(0, 2).map(c => ({ cat: c, intent, label: c.label, sub: 'Catégorie · liste triée par distance' + (intent.ouvert ? ' · ouvert maintenant' : '') + (intent.pmr ? ' · accessible' : ''), L: L_(c.layer) }));
+}
+
 function localMatches(t) {
-  const n = t.toLowerCase(), out = [];
+  const n = normalizeSearch(t), out = [];
   for (const L of LAYERS) {
     const s = state[L.id]; if (!s || !s.data || L.type === 'fill') continue;
     for (const f of s.data.features) {
       const name = f.properties.nom || f.properties.name;
-      if (name && f.geometry.type === 'Point' && String(name).toLowerCase().includes(n)) out.push({ label: name, sub: L.label, L, f });
+      if (name && f.geometry.type === 'Point' && normalizeSearch(String(name)).includes(n)) out.push({ label: name, sub: L.label, L, f });
       if (out.length > 3) return out;
     }
   }
@@ -982,13 +1058,14 @@ function renderSugg() {
 }
 q.addEventListener('input', () => {
   clearTimeout(qT);
+  const version = ++searchVersion;
+  items = []; sel = -1; renderSugg();
   clearB.hidden = !q.value;
   const t = q.value.trim();
   if (t.length < 3) { items = []; renderSugg(); return; }
   qT = setTimeout(async () => {
-    const nt = t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    const cats = CATEGORIES.filter(c => c.re.test(t.toLowerCase()) || c.re.test(nt)).slice(0, 2)
-      .map(c => ({ cat: c, label: c.label, sub: 'Catégorie · liste triée par distance', L: L_(c.layer) }));
+    const cats = searchCategories(t);
+    items = cats; sel = -1; renderSugg();
     const loc = localMatches(t);
     let api = [];
     try {
@@ -996,20 +1073,23 @@ q.addEventListener('input', () => {
       api = (j.results || []).filter(r2 => /maisons-laffitte/i.test(r2.city || r2.fulltext || ''))
         .map(r2 => ({ label: r2.fulltext.replace(/, 78600 Maisons-Laffitte$/, ''), full: r2.fulltext, sub: KIND[r2.kind] || (r2.kind ? r2.kind.charAt(0).toUpperCase() + r2.kind.slice(1) : 'Adresse'), lon: r2.x, lat: r2.y, kind: r2.kind }));
     } catch (e) {}
+    if (version !== searchVersion || q.value.trim() !== t || document.activeElement !== q) return;
     items = [...cats, ...loc, ...api].slice(0, 8); sel = -1; renderSugg();
   }, 200);
 });
 q.addEventListener('keydown', e => {
   if (e.key === 'ArrowDown') { sel = Math.min(items.length - 1, sel + 1); renderSugg(); e.preventDefault(); }
   if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); renderSugg(); e.preventDefault(); }
-  if (e.key === 'Escape') { items = []; renderSugg(); }
+  if (e.key === 'Escape') { ++searchVersion; clearTimeout(qT); items = []; renderSugg(); }
 });
 q.addEventListener('blur', () => setTimeout(() => { items = []; renderSugg(); }, 200));
-clearB.addEventListener('click', () => { q.value = ''; clearB.hidden = true; items = []; renderSugg(); q.focus(); });
+clearB.addEventListener('click', () => { ++searchVersion; clearTimeout(qT); q.value = ''; clearB.hidden = true; items = []; renderSugg(); q.focus(); });
 sugg.addEventListener('pointerdown', e => { const li = e.target.closest('li'); if (li) { e.preventDefault(); choose(items[+li.dataset.i]); } });
 $('#search').addEventListener('submit', async e => {
   e.preventDefault();
   if (items.length) return choose(items[Math.max(0, sel)]);
+  const cats = searchCategories(q.value.trim());
+  if (cats.length) return choose(cats[0]);
   try {
     const j = await Q.geocode(q.value);
     const f = j.features && j.features[0];
@@ -1019,8 +1099,8 @@ $('#search').addEventListener('submit', async e => {
 });
 async function choose(it) {
   if (!it) return;
-  items = []; renderSugg(); q.value = it.full || it.label; q.blur(); clearB.hidden = false;
-  if (it.cat) { q.value = it.label; return show(categoryView(it.cat), { snap: 'half' }); }
+  ++searchVersion; clearTimeout(qT); items = []; renderSugg(); q.value = it.full || it.label; q.blur(); clearB.hidden = false;
+  if (it.cat) { q.value = it.label; for (const k of ['ouvert', 'pmr']) if (it.intent && it.intent[k] && !filters[k]) await toggleFilter(k); return show(categoryView(it.cat), { snap: 'half' }); }
   if (it.L) { await setLayer(it.L, true, true); return openPlace(it.f, it.L); }
   let { lon, lat } = it, cle = it.cle, label = it.full || it.label;
   if (!cle && it.kind === 'housenumber') {
@@ -1086,25 +1166,33 @@ function placeMe(ll, fly) {
 /* ---------- vue : résultats d'une catégorie ---------- */
 function categoryView(cat) {
   const L = L_(cat.layer);
-  return { title: cat.label, render(el) {
+  let reference = null, refresh = null;
+  return { title: cat.label, category: cat, refreshResults() { if (refresh) refresh(); }, render(el) {
     el.innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
     (async () => {
       await setLayer(L, true, true);
       const data = (state[L.id] || {}).data;
       if (!el.isConnected) return;
       if (!data) { el.innerHTML = '<p class="muted">Source momentanément indisponible.</p>'; return; }
-      const ref = pin ? [pin.getLngLat().lng, pin.getLngLat().lat] : me ? [me.getLngLat().lng, me.getLngLat().lat] : [map.getCenter().lng, map.getCenter().lat];
+      if (!reference || (reference === 'adresse' && !pin) || (reference === 'position' && !me)) reference = pin ? 'adresse' : me ? 'position' : 'carte';
+      const center = map.getCenter();
+      const ref = reference === 'adresse' && pin ? [pin.getLngLat().lng, pin.getLngLat().lat] : reference === 'position' && me ? [me.getLngLat().lng, me.getLngLat().lat] : [center.lng, center.lat];
+      const draw = () => {
+      if (!el.isConnected) return;
       const now = new Date();
       const list = data.features.filter(f => f.geometry.type === 'Point' && cat.pick(f.properties))
         .map(f => ({ f, d: dist(ref, f.geometry.coordinates), o: etatOuverture(f.properties.opening_hours, now) }))
         .filter(x => !filters.ouvert || !OPEN_LAYERS.includes(L.id) || (x.o && x.o.ouvert))
         .filter(x => !filters.pmr || !PMR_LAYERS.includes(L.id) || /oui|partiel/.test(accessibilite(x.f.properties, L.id)))
         .sort((a, b) => a.d - b.d);
-      el.innerHTML = `<p class="muted small" style="margin:0 0 10px">${list.length} résultat${list.length > 1 ? 's' : ''}, du plus proche au plus loin de ${pin ? 'l’adresse affichée' : me ? 'votre position' : 'le centre de la carte'}.${filters.ouvert || filters.pmr ? ' Filtres actifs : ' + [filters.ouvert ? 'ouvert maintenant' : '', filters.pmr ? 'accessible' : ''].filter(Boolean).join(', ') + '.' : ''}</p>
+      el.innerHTML = `<label for="catref">Distance depuis</label><select id="catref"><option value="carte" ${reference === 'carte' ? 'selected' : ''}>Centre de la carte</option>${pin ? `<option value="adresse" ${reference === 'adresse' ? 'selected' : ''}>Adresse affichée</option>` : ''}${me ? `<option value="position" ${reference === 'position' ? 'selected' : ''}>Ma position</option>` : ''}</select><p class="note">Distances à vol d’oiseau ; temps de marche estimés.</p><p class="muted small" style="margin:0 0 10px">${list.length} résultat${list.length > 1 ? 's' : ''}, du plus proche au plus loin de ${reference === 'adresse' ? 'l’adresse affichée' : reference === 'position' ? 'votre position' : 'le centre de la carte'}.${filters.ouvert || filters.pmr ? ' Filtres actifs : ' + [filters.ouvert ? 'ouvert maintenant' : '', filters.pmr ? 'accessible' : ''].filter(Boolean).join(', ') + '.' : ''}</p>
         <div class="card"><ul class="list" id="catlist">${list.slice(0, 60).map((x, i) => `<li><button type="button" data-k="${i}">${bub(L.icon, L.color)}<span class="t"><b>${esc(nameOf(x.f.properties, L))}</b><small>${x.o ? `<span style="color:${x.o.ouvert ? 'var(--ok)' : 'var(--warn)'}">${esc(x.o.texte)}</span>` : esc(L.label)}</small></span><span class="d">${distTxt(x.d)}<br>${walk(x.d)} min</span></button></li>`).join('') || '<li><div><span class="t"><small>Aucun résultat.</small></span></div></li>'}</ul></div>
         <p class="note">Source : ${esc(L.src)}. Les lieux absents peuvent être ajoutés sur OpenStreetMap.</p>`;
+      el.querySelector('#catref').addEventListener('change', e => { reference = e.target.value; show(current, { replace: true }); });
       el.querySelector('#catlist').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) openPlace(list[+b.dataset.k].f, L); });
       if (list.length) map.fitBounds(bounds({ type: 'MultiPoint', coordinates: [ref, ...list.slice(0, 6).map(x => x.f.geometry.coordinates)] }), { padding: 70, maxZoom: 16.5, duration: 900 });
+      };
+      refresh = draw; draw();
     })();
   } };
 }
@@ -1254,5 +1342,5 @@ function routeHash() {
 
 renderChips();
 show(HOME, { replace: true });
-requestAnimationFrame(() => snap('peek'));
+requestAnimationFrame(() => snap(current === HOME ? 'half' : 'peek'));
 }
