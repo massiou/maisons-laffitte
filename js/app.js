@@ -305,15 +305,38 @@ addEventListener('resize', () => { if (mobile()) snap(snapName); else { sheet.cl
 
 
 /* ---------- accueil : infos pratiques de la mairie ---------- */
+function municipalFreshness(releve, now = new Date()) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(releve || '');
+  if (!m) return true;
+  const d = new Date(+m[3], +m[2]-1, +m[1]);
+  return !Number.isFinite(+d) || now - d > 30 * 86400000 || d > now;
+}
+let metaPromise;
+function snapshotMeta() {
+  return metaPromise || (metaPromise = fetch('data/meta.json', { cache: 'no-cache' }).then(r => {
+    if (!r.ok) throw Error('metadata'); return r.json();
+  }).catch(() => null));
+}
+function freshnessLabel(meta, id) {
+  const c = meta && meta.couches && meta.couches[id];
+  if (!c) return 'Date de collecte inconnue';
+  const date = c.collecte_le || (!c.erreur && c.objets != null ? meta.genere_le : null);
+  const d = date && new Date(date);
+  const label = d && Number.isFinite(+d) ? 'Collecte : ' + d.toLocaleDateString('fr-FR') : 'Date de collecte inconnue';
+  return label + (c.erreur ? ' · dernière tentative en échec' : '') + (d && Date.now()-d > 14*86400000 ? ' · à actualiser' : '');
+}
+function fillFreshness(el) {
+  snapshotMeta().then(meta => { if (el.isConnected) el.querySelectorAll('[data-freshness]').forEach(n => { n.textContent = freshnessLabel(meta, n.dataset.freshness); }); });
+}
 function pratiqueCard(el) {
   const m = prochainMarche(), E = VILLE.encombrants;
   const quand = m ? (m.enCours ? 'Aujourd’hui, jusqu’en début d’après-midi' : m.aujourdhui ? 'Aujourd’hui, le matin' : jourLong(m.date) + ', le matin') : '';
   const enc = E.zones.map(z => { const d = prochaineMensuelle(z.rang, E.jour); return `${z.nom} : ${d ? d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '–'}`; }).join(' · ');
   const deee = prochaineMensuelle(VILLE.deee.rang, VILLE.deee.jour, new Date(), VILLE.deee.sauf);
-  el.innerHTML = `<ul class="list">
+  el.innerHTML = `<p class="note">${municipalFreshness(VILLE.releve) ? 'Informations à vérifier : relevé ancien ou inconnu. ' : ''}Dates calculées selon les règles habituelles ; exceptions et jours fériés à confirmer auprès de la mairie.</p><ul class="list">
     <li><button type="button" id="gomarche">${bub('shopping-basket', '#be185d')}<span class="t"><b>Marché du centre-ville</b><small>${esc(quand)} · mercredi et samedi</small></span>${icon('chevron-right', 18)}</button></li>
-    <li><div>${bub('trash-2', '#0e7490', true)}<span class="t"><b>Encombrants</b><small>${esc(enc)}</small></span></div></li>
-    <li><div>${bub('recycle', '#4d7c0f', true)}<span class="t"><b>DEEE et déchets toxiques</b><small>${deee ? esc(jourLong(deee)) + ', 9 h à 13 h, place de l’église Saint-Nicolas' : '–'}</small></span></div></li>
+    <li><div>${bub('trash-2', '#0e7490', true)}<span class="t"><b>Encombrants</b><small>${esc(enc)} · <a href="${esc(VILLE.encombrants.page)}" target="_blank" rel="noopener">Règles officielles</a></small></span></div></li>
+    <li><div>${bub('recycle', '#4d7c0f', true)}<span class="t"><b>DEEE et déchets toxiques</b><small>${deee ? esc(jourLong(deee)) + ', 9 h à 13 h, place de l’église Saint-Nicolas' : '–'} · <a href="${esc(VILLE.deee.page)}" target="_blank" rel="noopener">Source officielle</a></small></span></div></li>
     <li><a href="${esc(VILLE.mairie.page)}" target="_blank" rel="noopener">${bub('landmark', '#12355b', true)}<span class="t"><b>Mairie, ${esc(VILLE.mairie.adresse)}</b><small>${esc(VILLE.mairie.horaires)} · ${esc(VILLE.mairie.tel)}</small></span>${icon('external-link', 16)}</a></li>
     ${VILLE.liens.map(l => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${bub(l.icon, '#7a5c3e', true)}<span class="t"><b>${esc(l.titre)}</b><small>${esc(l.note)}</small></span>${icon('external-link', 16)}</a></li>`).join('')}</ul>
     <p class="note">Informations publiées par la mairie sur <a href="${esc(VILLE.site)}" target="_blank" rel="noopener">maisonslaffitte.fr</a>, relevées le ${esc(VILLE.releve)}.</p>`;
@@ -484,7 +507,8 @@ function placeView(f, L, at) {
         <button class="btn ghost" type="button" id="share">${icon('share-2', 18)}Partager</button>
         <button class="btn ghost" type="button" id="report">${icon('flag', 18)}Signaler une erreur</button>
       </div>
-      <p class="note">Source : <a href="${esc(safeUrl(L.url))}" target="_blank" rel="noopener">${esc(L.src)}</a> · ${esc(L.lic)}</p>`;
+      <p class="note">Source : <a href="${esc(safeUrl(L.url))}" target="_blank" rel="noopener">${esc(L.src)}</a> · ${esc(L.lic)} · <span data-freshness="${esc(L.id)}">Date de collecte inconnue</span></p>`;
+    fillFreshness(el);
     $('#toaddr').addEventListener('click', () => addressView(ll[0], ll[1], null, { fromClick: true }));
     $('#share').addEventListener('click', () => partager(hash, title));
     $('#report').addEventListener('click', () => show(reportView(ll, `${L.label} : ${title}`, L.src === 'OpenStreetMap'), { snap: 'full' }));
@@ -921,7 +945,7 @@ const SOURCES_VIEW = { title: 'Sources des données', render(el) {
   el.innerHTML = `
     <p class="muted" style="margin:0 0 12px">Toutes les couches viennent de données publiques ouvertes, figées chaque semaine par la collecte ou interrogées en direct.</p>
     <div class="row" style="margin-bottom:12px"><button class="btn ghost" type="button" id="countall">${icon('sparkles', 18)}Compter les objets de chaque couche</button></div>
-    <div class="card"><ul class="list">${LAYERS.map(L => `<li><div>${bub(L.icon, L.color, true)}<span class="t"><b>${esc(L.label)}</b><small><a href="${esc(safeUrl(L.url))}" target="_blank" rel="noopener">${esc(L.src)}</a> · ${esc(L.lic)}</small></span><span class="d">${s(L.id).err ? esc(s(L.id).err) : s(L.id).count != null ? fmt(s(L.id).count) : ''}</span></div></li>`).join('')}</ul></div>
+    <div class="card"><ul class="list">${LAYERS.map(L => `<li><div>${bub(L.icon, L.color, true)}<span class="t"><b>${esc(L.label)}</b><small><a href="${esc(safeUrl(L.url))}" target="_blank" rel="noopener">${esc(L.src)}</a> · ${esc(L.lic)}</small><small data-freshness="${esc(L.id)}">Date de collecte inconnue</small></span><span class="d">${s(L.id).err ? esc(s(L.id).err) : s(L.id).count != null ? fmt(s(L.id).count) : ''}</span></div></li>`).join('')}</ul></div>
     <div class="card"><h3>${bub('info', '#12355b', true)}Aussi utilisés</h3><p class="small" style="margin:0">Fonds de plan, adresses, isochrones et cadastre : IGN (Géoplateforme). Risques à l’adresse : Géorisques. Seine et eau potable : Hub’Eau. Horaires en temps réel : PRIM, Île-de-France Mobilités.</p></div>
     <div class="card"><h3>${bub('code-xml', '#12355b', true)}Partager ou intégrer cette carte</h3>
       <p class="small" style="margin:0 0 8px">Le lien et le code reprennent la vue actuelle et les couches affichées. Le code s’insère dans n’importe quel site (mairie, association, journal de quartier).</p>
@@ -930,6 +954,7 @@ const SOURCES_VIEW = { title: 'Sources des données', render(el) {
       <div class="row"><button class="btn ghost" type="button" id="copylink">${icon('link', 17)}Copier le lien</button><button class="btn ghost" type="button" id="copyembed">${icon('copy', 17)}Copier le code</button></div></div>
     <div class="card"><h3>${bub('triangle-alert', '#b45309', true)}Pas encore ouvert</h3><p class="small" style="margin:0">Calendrier de collecte des déchets par rue, carte scolaire, arbres de la ville, stationnement, liste des travaux, agenda municipal. La commune ne publie aucun jeu de données sur data.gouv.fr.</p></div>
     <div class="card"><h3>${bub('landmark', '#12355b', true)}Site officiel de la ville</h3><p class="small" style="margin:0">Marché, encombrants, collecte des DEEE, horaires de la mairie et liens vers les travaux viennent de <a href="${esc(VILLE.site)}" target="_blank" rel="noopener">maisonslaffitte.fr</a>. Ce sont des informations publiées par la mairie, pas des données ouvertes : elles ont été relevées à la main le ${esc(VILLE.releve)} et peuvent changer.</p></div>`;
+  fillFreshness(el);
   $('#vuelink').value = urlVue(false);
   $('#embedcode').value = `<iframe src="${urlVue(true)}" width="100%" height="480" style="border:0;border-radius:12px" loading="lazy" title="Carte de Maisons-Laffitte"></iframe>`;
   const copie = async (v, msg) => { try { await navigator.clipboard.writeText(v); toast(msg); } catch (e) { toast('Sélectionnez le texte et copiez-le.'); } };
