@@ -328,6 +328,22 @@ function freshnessLabel(meta, id) {
 function fillFreshness(el) {
   snapshotMeta().then(meta => { if (el.isConnected) el.querySelectorAll('[data-freshness]').forEach(n => { n.textContent = freshnessLabel(meta, n.dataset.freshness); }); });
 }
+const WASTE_URL='https://www.saintgermainbouclesdeseine.fr/vivre-ici/gerer-mes-dechets/collecte-des-dechets/collectes-de-la-commune-de-maisons-laffitte/';
+const PARK_URL='https://www.maisonslaffitte.fr/Stationnement/10102/';
+function wasteLinks() {
+  return `<p><a href="${WASTE_URL}" target="_blank" rel="noopener">Calendrier officiel personnalisé par adresse (Boucles_tri)</a></p><h3>Déchetteries accessibles aux habitants</h3><ul class="list"><li><div><span class="t"><b>Chambourcy</b><small>4 route de Mantes · badge préalable</small><a href="https://www.saintgermainbouclesdeseine.fr/vivre-ici/gerer-mes-dechets/les-dechetteries/la-dechetterie-intercommunale/" target="_blank" rel="noopener">Horaires et accès</a></span></div></li><li><div><span class="t"><b>SITRU — Carrières-sur-Seine</b><small>2 rue de l’Union · carte préalable</small><a href="https://www.saintgermainbouclesdeseine.fr/vivre-ici/gerer-mes-dechets/les-dechetteries/la-dechetterie-du-sitru/" target="_blank" rel="noopener">Horaires et accès</a></span></div></li></ul><p class="note">Source : agglomération, consultée le 21/12/2026.</p>`;
+}
+const PRACTICAL_WASTE={title:'Déchets et tri',render(el){
+  el.innerHTML=`<div class="card"><button class="btn" id="waste-address">Consulter les déchets à mon adresse</button><p class="note">Les jours de collecte sont confirmés par le service officiel.</p>${wasteLinks()}</div><div class="card"><button class="btn ghost" id="waste-tri">Points de tri sur la carte</button></div>`;
+  el.querySelector('#waste-address').onclick=()=>{const a=savedAddress();if(a)addressView(a.lon,a.lat,a.label,{cle:a.cle});else q.focus();};
+  el.querySelector('#waste-tri').onclick=()=>openHomeCategory('Points de tri');
+}};
+const PRACTICAL_PARK={title:'Stationnement',render(el){
+  el.innerHTML=`<div class="card"><h3>Stationnement en ville</h3><p>Zones orange et verte : payantes du lundi au samedi, avec gratuité le dimanche et les jours fériés. Zone orange : 30 minutes gratuites par jour et par plaque, après identification. Zone verte : gratuite en août.</p><h3>Zone bleue</h3><p>Disque obligatoire selon la signalisation : rue de la Digue, chemin de la Digue, rue du Maréchal Galliéni et parking du centre aquatique / Gilbert Roques.</p><p>Les limites exactes, tarifs et durées sont à vérifier sur place.</p><a href="${PARK_URL}" target="_blank" rel="noopener">Plan et règles officiels de la mairie</a><p class="note">Source municipale consultée le 21/12/2026. Aucune disponibilité en temps réel.</p></div>`;
+}};
+const PRACTICAL_WORKS={title:'Travaux et perturbations',render(el){
+  el.innerHTML=`<div class="card"><p>Consultez les annonces officielles avant votre déplacement. Aucun flux géolocalisé de travaux n’est intégré actuellement.</p><ul class="list">${VILLE.liens.filter(l=>/travaux|flash/i.test(l.titre)).map(l=>`<li><a href="${esc(l.url)}" target="_blank" rel="noopener"><span class="t"><b>${esc(l.titre)}</b></span>${icon('external-link',16)}</a></li>`).join('')}</ul></div>`;
+}};
 function pratiqueCard(el) {
   const m = prochainMarche(), E = VILLE.encombrants;
   const quand = m ? (m.enCours ? 'Aujourd’hui, jusqu’en début d’après-midi' : m.aujourdhui ? 'Aujourd’hui, le matin' : jourLong(m.date) + ', le matin') : '';
@@ -401,9 +417,11 @@ function homeActionView(id) {
         const L = L_(c.layer);
         return `<li><button type="button" data-cat="${esc(label)}">${bub(L.icon, L.color)}<span class="t"><b>${esc(label)}</b></span>${icon('chevron-right', 18)}</button></li>`;
       }).join('')}</ul></div>
+      ${id === 'pratique' || id === 'mobilite' ? '<div class="card"><div class="row"><button class="btn ghost" data-practical="waste">Déchets et tri</button><button class="btn ghost" data-practical="park">Stationnement</button><button class="btn ghost" data-practical="works">Travaux et perturbations</button></div></div>' : ''}
       ${id === 'pratique' ? '<div class="sec">Au quotidien</div><div class="card" id="home-pratique"></div>' : ''}
       ${id === 'mobilite' ? '<p class="note">Choisissez un lieu pour calculer un itinéraire à pied ou en voiture.</p>' : ''}`;
     el.addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) openHomeCategory(b.dataset.cat); });
+    el.querySelectorAll('[data-practical]').forEach(b=>b.onclick=()=>show({waste:PRACTICAL_WASTE,park:PRACTICAL_PARK,works:PRACTICAL_WORKS}[b.dataset.practical],{snap:'half'}));
     const locate = el.querySelector('#home-locate');
     if (locate) locate.addEventListener('click', () => document.getElementById('locate').click());
     const pratique = el.querySelector('#home-pratique');
@@ -524,7 +542,7 @@ function placeView(f, L, at) {
       ${L.type === 'circle' ? `<div class="card"><h3>Informations pratiques</h3><dl class="kv"><dt>Adresse</dt><dd>${esc(address || 'Non renseignée')}</dd><dt>Horaires</dt><dd>${esc(p.opening_hours || 'Non renseignés')}</dd><dt>Accessibilité</dt><dd>${esc(accTxt || 'Non renseignée')}</dd><dt>Téléphone</dt><dd>${/^\+?\d{3,15}$/.test(tel) ? `<a href="tel:${esc(tel)}">${esc(phone)}</a>` : esc(phone || 'Non renseigné')}</dd></dl></div>` : ''}
       <div class="card"><h3>${bub('route', '#1d4ed8', true)}Y aller</h3>
         <div class="row"><div class="seg" id="rseg" role="group" aria-label="Mode de déplacement"><button type="button" data-p="pedestrian" aria-pressed="false">${icon('footprints', 15)} À pied</button><button type="button" data-p="car" aria-pressed="false">${icon('car-front', 15)} En voiture</button></div></div>
-        <p class="note" id="rinfo">Depuis ${pin ? 'l’adresse affichée' : me ? 'votre position' : 'votre position (autorisation demandée)'}. Tracé par l’IGN.</p>
+        <p class="note" id="rinfo">Depuis ${pin ? 'l’adresse affichée' : me ? 'votre position' : 'votre position (autorisation demandée)'}. Tracé par l’IGN. Les obstacles et l’accessibilité du trajet en fauteuil ne sont pas vérifiés.</p>
         <p class="note"><a href="https://www.google.com/maps/dir/?api=1&destination=${ll[1]},${ll[0]}&travelmode=transit" target="_blank" rel="noopener">En transports en commun (Google Maps)</a></p></div>
       <div class="row" style="margin:4px 0 12px">
         <button class="btn" type="button" id="toaddr">${icon('house', 18)}Tout sur cet endroit</button>
@@ -559,15 +577,19 @@ function origine() {
     navigator.geolocation.getCurrentPosition(pos => { placeMe([pos.coords.longitude, pos.coords.latitude], false); ok([pos.coords.longitude, pos.coords.latitude]); }, ko, { enableHighAccuracy: true, timeout: 10000 });
   });
 }
+let routeVersion=0;
 async function tracer(dest, profil, info) {
+  const version=++routeVersion;
+  clearRoute();
   if (info) info.textContent = 'Calcul de l’itinéraire…';
   try {
     const from = await origine();
     const j = await Q.itineraire(from, dest, profil);
+    if(version!==routeVersion || (info && !info.isConnected))return;
     map.getSource('route').setData(fc([{ type: 'Feature', properties: { profil }, geometry: j.geometry }]));
     map.fitBounds(bounds(j.geometry), { padding: 60, maxZoom: 17, duration: 900 });
-    const min = profil === 'pedestrian' ? walk(j.distance / 1.3) : Math.max(1, Math.round(j.duration / 60));
-    if (info) info.textContent = `${distTxt(j.distance)} · environ ${min} min ${profil === 'pedestrian' ? 'à pied' : 'en voiture'}, depuis ${pin ? 'l’adresse affichée' : 'votre position'}.`;
+    const min = Number.isFinite(j.duration) && j.duration > 0 ? Math.max(1,Math.round(j.duration/60)) : profil === 'pedestrian' ? walk(j.distance / 1.3) : null;
+    if (info) info.textContent = `${distTxt(j.distance)} · ${min===null?'durée inconnue': 'environ '+min+' min'} ${profil === 'pedestrian' ? 'à pied' : 'en voiture'}, depuis ${pin ? 'l’adresse affichée' : 'votre position'}.`;
   } catch (e) {
     if (info) info.textContent = 'Itinéraire indisponible (position refusée ou service IGN injoignable).';
   }
@@ -951,7 +973,8 @@ async function showDechets(ll, label, byId, el) {
   } else {
     h += `<p class="small" style="margin:0 0 8px">Le calendrier de collecte n’est pas publié en données ouvertes. Il est disponible dans l’application <b>boucle_tri</b> de l’agglomération Saint Germain Boucles de Seine, ou sur <a href="https://www.saintgermainbouclesdeseine.fr/" target="_blank" rel="noopener">son site</a>.</p>`;
   }
-  h += `<div id="encomb">${encombrantsHtml()}</div>`;
+  h += `<div id="encomb">${encombrantsHtml()}</div>${wasteLinks()}`;
+  if (!tri) h += '<p class="note">Aucun point de tri disponible dans les données cartographiques ; consultez le service officiel.</p>';
   if (tri) {
     const p = tri.f.properties, acc = Object.keys(p).filter(k => k.startsWith('recycling:') && p[k] === 'yes').map(k => k.slice(10));
     h += `<ul class="list" style="margin-top:6px"><li><button type="button" id="trinear">${bub('recycle', '#4d7c0f')}<span class="t"><b>Point de tri le plus proche</b><small>${esc(acc.join(', ') || 'conteneur')}</small></span><span class="d">${distTxt(tri.d)}<br>${walk(tri.d)} min</span></button></li></ul>`;
