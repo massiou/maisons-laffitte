@@ -375,15 +375,16 @@ const QUARTIER_ENTRY = { title: 'Mon quartier', render(el) {
   el.innerHTML = `<div class="hero"><h1>Mon quartier</h1><p>Votre adresse et vos lieux utiles, enregistrés uniquement dans ce navigateur.</p></div>
     ${a ? `<div class="card"><h3>Mon adresse</h3><p>${esc(a.label)}</p><div class="row"><button class="btn" id="saved-open">Voir mon quartier</button><button class="btn ghost" id="saved-remove">Supprimer</button></div></div>` : ''}
     <div class="row"><button class="btn" type="button" id="home-address">${a ? 'Changer d’adresse' : 'Rechercher une adresse'}</button><button class="btn ghost" type="button" id="home-map">Choisir sur la carte</button></div>
-    <div class="sec">Mes lieux favoris</div><div class="card"><ul class="list" id="saved-places">${places.map((p,i) => `<li><div><span class="t"><a href="#${esc(p.hash)}">${esc(p.title)}</a></span><button class="btn ghost" data-share="${i}">Partager</button><button class="btn ghost" data-remove="${i}" aria-label="Retirer ${esc(p.title)}">Retirer</button></div></li>`).join('') || '<li><div>Aucun favori. Enregistrez un lieu depuis sa fiche.</div></li>'}</ul></div>`;
+    <div class="sec">Mes lieux favoris</div><div class="card"><ul class="list" id="saved-places">${places.map((p,i) => `<li><div><span class="t"><button class="btn ghost" data-open="${i}">${esc(p.title)}</button></span><button class="btn ghost" data-share="${i}">Partager</button><button class="btn ghost" data-remove="${i}" aria-label="Retirer ${esc(p.title)}">Retirer</button></div></li>`).join('') || '<li><div>Aucun favori. Enregistrez un lieu depuis sa fiche.</div></li>'}</ul></div>`;
   el.querySelector('#home-address').addEventListener('click', () => q.focus());
   el.querySelector('#home-map').addEventListener('click', () => { if (mobile()) snap('peek'); else hidePanel(true); });
   el.querySelector('#saved-open')?.addEventListener('click', () => addressView(a.lon,a.lat,a.label,{cle:a.cle}));
   el.querySelector('#saved-remove')?.addEventListener('click', () => { if(writeLocal(LOCAL_ADDRESS,null)) show(QUARTIER_ENTRY,{replace:true}); });
   el.querySelector('#saved-places').addEventListener('click', e => {
-    const b = e.target.closest('[data-remove],[data-share]');
+    const b = e.target.closest('[data-remove],[data-share],[data-open]');
     if (!b) return;
-    if (b.dataset.share != null) { const p=places[+b.dataset.share]; partager(p.hash,p.title); }
+    if (b.dataset.open != null) { const p=places[+b.dataset.open]; setHash(p.hash); routeHash(); }
+    else if (b.dataset.share != null) { const p=places[+b.dataset.share]; partager(p.hash,p.title); }
     else if(writeLocal(LOCAL_PLACES,places.filter((_,i)=>i!==+b.dataset.remove))) show(QUARTIER_ENTRY,{replace:true});
   });
 } };
