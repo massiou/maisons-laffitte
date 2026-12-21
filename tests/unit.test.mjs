@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {validateSnapshot} from '../scripts/validate-snapshot.mjs';
+for(const path of ['js/app.js','js/data.js','js/icons.js','sw.js'])test('syntax '+path,()=>assert.doesNotThrow(()=>new Function(fs.readFileSync(path,'utf8'))));
+const f={type:'Feature',geometry:{type:'Point',coordinates:[2,48]},properties:{}};
+const fc=features=>({type:'FeatureCollection',features});
+test('snapshot valid',()=>assert.equal(validateSnapshot(fc([f])).features.length,1));
+test('snapshot empty regression',()=>assert.throws(()=>validateSnapshot(fc([]),fc([f]))));
+test('invalid coordinates',()=>assert.throws(()=>validateSnapshot(fc([{...f,geometry:{type:'Point',coordinates:[999,48]}}]))));
