@@ -232,6 +232,7 @@ function usagePanel(el) {
   };draw();
 }
 function show(view, opt = {}) {
+  if (current && current !== view && current.onLeave) current.onLeave();
   recordUsage(view === HOME ? 'accueil' : view === QUARTIER_ENTRY ? 'quartier' : view.category ? 'categorie' : view.title === 'Adresse' ? 'adresse' : 'autre');
   if (current && !opt.replace) stack.push(current);
   activeCategory = view.category || null;
@@ -256,7 +257,7 @@ function back() {
   current = null;
   show(v, { replace: true, back: true });
 }
-function goHome() { stack.length = 0; if (current && current.onLeave) current.onLeave(); current = null; show(HOME, { replace: true, snap: 'peek' }); }
+function goHome() { stack.length = 0; if (current && current.onLeave) current.onLeave(); current = null; show(HOME, { replace: true, snap: 'half' }); }
 
 // Bureau : panneau masquable
 function hidePanel(h) {
@@ -610,7 +611,7 @@ async function tracer(dest, profil, info) {
     const min = Number.isFinite(j.duration) && j.duration > 0 ? Math.max(1,Math.round(j.duration/60)) : profil === 'pedestrian' ? walk(j.distance / 1.3) : null;
     if (info) info.textContent = `${distTxt(j.distance)} · ${min===null?'durée inconnue': 'environ '+min+' min'} ${profil === 'pedestrian' ? 'à pied' : 'en voiture'}, depuis ${pin ? 'l’adresse affichée' : 'votre position'}.`;
   } catch (e) {
-    if (info) info.textContent = 'Itinéraire indisponible (position refusée ou service IGN injoignable).';
+    if (version===routeVersion && info && info.isConnected) info.textContent = 'Itinéraire indisponible (position refusée ou service IGN injoignable).';
   }
 }
 
@@ -1451,7 +1452,7 @@ map.on('load', async () => {
   if (location.hash.length > 1) routeHash();
 });
 function routeHash() {
-  const h = decodeURIComponent(location.hash);
+  let h; try { h = decodeURIComponent(location.hash); } catch { return; }
   const m = h.match(/^#adresse-(-?\d+)_(\d+)-(-?\d+)_(\d+)$/);
   if (m) return addressView(+(m[1] + '.' + m[2]), +(m[3] + '.' + m[4]), null, { fromClick: true });
   const a = h.match(/^#adresse@(-?[\d.]+),(-?[\d.]+)$/);
