@@ -321,14 +321,59 @@ function pratiqueCard(el) {
   });
 }
 /* ---------- vue : accueil ---------- */
+const HOME_ACTIONS = [
+  { id: 'proximite', title: 'Autour de moi', desc: 'Santé, commerces et services proches', icon: 'map-pin', color: '#12355b' },
+  { id: 'quartier', title: 'Mon quartier', desc: 'Les informations utiles à votre adresse', icon: 'house', color: '#0f8a5f' },
+  { id: 'pratique', title: 'Vie pratique', desc: 'Marché, déchets et services publics', icon: 'recycle', color: '#0e7490' },
+  { id: 'mobilite', title: 'Se déplacer', desc: 'Transports, vélo et itinéraires', icon: 'bus', color: '#1d4ed8' }
+];
+function openHomeCategory(label) {
+  const cat = CATEGORIES.find(c => c.label === label);
+  if (cat) show(categoryView(cat), { snap: 'half' });
+}
+const QUARTIER_ENTRY = { title: 'Mon quartier', render(el) {
+  el.innerHTML = '<div class="hero"><h1>Votre adresse</h1><p>Recherchez une adresse ou touchez la carte pour consulter les services proches, les risques et les informations locales.</p></div><div class="row"><button class="btn" type="button" id="home-address">Rechercher une adresse</button><button class="btn ghost" type="button" id="home-map">Choisir sur la carte</button></div>';
+  el.querySelector('#home-address').addEventListener('click', () => q.focus());
+  el.querySelector('#home-map').addEventListener('click', () => { if (mobile()) snap('peek'); else hidePanel(true); });
+} };
+function homeActionView(id) {
+  const action = HOME_ACTIONS.find(a => a.id === id);
+  const labels = id === 'mobilite' ? ['Arrêts et gare', 'Stationnement vélo', 'Bornes de recharge'] :
+    id === 'pratique' ? ['Points de tri', 'Toilettes publiques', 'Points d’eau', 'Mairie'] :
+    ['Pharmacies', 'Médecins', 'Défibrillateurs', 'Boulangeries', 'Commerces', 'Aires de jeux', 'Bibliothèques'];
+  return { title: action.title, render(el) {
+    el.innerHTML = `<div class="hero"><h1>${esc(action.title)}</h1><p>${esc(action.desc)}.</p></div>
+      ${id === 'proximite' ? '<button class="btn" type="button" id="home-locate">Utiliser ma position</button><p class="note">Sans localisation, les résultats utilisent l’adresse affichée ou le centre de la carte.</p>' : ''}
+      <div class="sec">Trouver un lieu</div><div class="card"><ul class="list">${labels.map(label => {
+        const c = CATEGORIES.find(x => x.label === label); if (!c) return '';
+        const L = L_(c.layer);
+        return `<li><button type="button" data-cat="${esc(label)}">${bub(L.icon, L.color)}<span class="t"><b>${esc(label)}</b></span>${icon('chevron-right', 18)}</button></li>`;
+      }).join('')}</ul></div>
+      ${id === 'pratique' ? '<div class="sec">Au quotidien</div><div class="card" id="home-pratique"></div>' : ''}
+      ${id === 'mobilite' ? '<p class="note">Choisissez un lieu pour calculer un itinéraire à pied ou en voiture.</p>' : ''}`;
+    el.addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) openHomeCategory(b.dataset.cat); });
+    const locate = el.querySelector('#home-locate');
+    if (locate) locate.addEventListener('click', () => document.getElementById('locate').click());
+    const pratique = el.querySelector('#home-pratique');
+    if (pratique) pratiqueCard(pratique);
+  } };
+}
 const HOME = { title: 'Maisons-Laffitte', render(el) {
   el.innerHTML = `
-    <div class="hero"><h1>La ville en un coup d’œil</h1>
-      <p>Transports, écoles, santé, urbanisme, risques : cherchez une adresse ou touchez la carte.</p>
-      <div class="stats" id="stats">
+    <div class="hero"><h1>Votre ville au quotidien</h1>
+      <p>Trouvez les services utiles, explorez votre quartier et préparez vos déplacements.</p>
+    </div>
+    <div class="sec">Que souhaitez-vous faire ?</div>
+    <div class="card"><ul class="list" id="home-actions">
+      ${HOME_ACTIONS.map(a => `<li><button type="button" data-action="${a.id}">${bub(a.icon, a.color)}<span class="t"><b>${esc(a.title)}</b><small>${esc(a.desc)}</small></span>${icon('chevron-right', 18)}</button></li>`).join('')}
+    </ul></div>
+    <div class="sec">Accès rapides</div>
+    <div class="card"><ul class="list" id="home-quick">${['Pharmacies', 'Défibrillateurs', 'Arrêts et gare', 'Aires de jeux'].map(label => `<li><button type="button" data-cat="${esc(label)}"><span class="t"><b>${esc(label)}</b></span>${icon('chevron-right', 18)}</button></li>`).join('')}</ul></div>
+    <div class="sec">Explorer la carte</div>
+    <div class="hero"><div class="stats" id="stats">
         <div class="stat"><b>–</b><span>habitants</span></div><div class="stat"><b>–</b><span>km²</span></div><div class="stat"><b>${LAYERS.length}</b><span>couches</span></div>
       </div></div>
-    <div class="sec">Explorer</div>
+    
     <div class="tiles">${GROUPS.map(g => `<button class="tile" type="button" data-g="${g.id}" style="--c:${esc(L_(g.layers[0]).color)}" aria-pressed="${groupOn(g)}">${bub(g.icon, L_(g.layers[0]).color)}${esc(g.label)}</button>`).join('')}
       <button class="tile" type="button" id="alllayers" style="--c:#12355b">${bub('layers', '#12355b', true)}Toutes les couches</button></div>
     <div class="sec">Balades guidées</div>
@@ -341,6 +386,19 @@ const HOME = { title: 'Maisons-Laffitte', render(el) {
     <div class="sec">À propos</div>
     <div class="card"><ul class="list"><li><button type="button" id="gosrc">${bub('info', '#12355b', true)}<span class="t"><b>Sources des données</b><small>${LAYERS.length} couches, toutes publiques et ouvertes</small></span>${icon('chevron-right', 18)}</button></li></ul></div>
     <p class="foot">Données : IGN, Géoportail de l’urbanisme, Géorisques, Île-de-France Mobilités, Éducation nationale, ministère des Sports, Géo’DAE, Hub’Eau, DVF, INSEE, © contributeurs OpenStreetMap. Icônes Lucide.</p>`;
+  el.querySelector('#home-actions').addEventListener('click', e => {
+    const b = e.target.closest('[data-action]');
+    if (!b) return;
+    if (b.dataset.action === 'quartier') {
+      show(QUARTIER_ENTRY, { snap: 'half' });
+    } else {
+      show(homeActionView(b.dataset.action), { snap: 'half' });
+    }
+  });
+  el.querySelector('#home-quick').addEventListener('click', e => {
+    const b = e.target.closest('[data-cat]');
+    if (b) openHomeCategory(b.dataset.cat);
+  });
   el.querySelector('.tiles').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) toggleGroup(b.dataset.g); });
   $('#alllayers').addEventListener('click', () => show(LAYERS_VIEW, { snap: 'full' }));
   $('#balades').addEventListener('click', e => {
@@ -1254,5 +1312,5 @@ function routeHash() {
 
 renderChips();
 show(HOME, { replace: true });
-requestAnimationFrame(() => snap('peek'));
+requestAnimationFrame(() => snap(current === HOME ? 'half' : 'peek'));
 }
