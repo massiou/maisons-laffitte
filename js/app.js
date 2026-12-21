@@ -66,13 +66,15 @@ const interactive = () => [...overlay.point, ...overlay.line, ...overlay.fill].f
 
 /* ---------- filtres : accessible en fauteuil, ouvert maintenant ---------- */
 const filters = { pmr: false, ouvert: false };
+let activeCategory = null;
 const PMR_LAYERS = ['arrets', 'sport', 'irve', 'pharmacies', 'sante', 'commerces', 'restos', 'services', 'pratique', 'jeux'];
 const OPEN_LAYERS = ['pharmacies', 'sante', 'commerces', 'restos', 'services'];
 function filtered(L, data) {
-  if (L.type !== 'circle' || (!filters.pmr && !filters.ouvert)) return data;
+  if (L.type !== 'circle' || (!filters.pmr && !filters.ouvert && (!activeCategory || activeCategory.layer !== L.id))) return data;
   const now = new Date();
   return fc(data.features.filter(f => {
     const p = f.properties;
+    if (activeCategory && activeCategory.layer === L.id && (f.geometry.type !== 'Point' || !activeCategory.pick(p))) return false;
     if (filters.pmr && PMR_LAYERS.includes(L.id) && !/oui|partiel/.test(accessibilite(p, L.id))) return false;
     if (filters.ouvert && OPEN_LAYERS.includes(L.id)) { const e = etatOuverture(p.opening_hours, now); if (!e || !e.ouvert) return false; }
     return true;
@@ -101,7 +103,7 @@ async function toggleFilter(k) {
   const n = applyFilters();
   if (current && current.refreshResults) current.refreshResults();
   clearInterval(openTimer);
-  if (filters.ouvert) openTimer = setInterval(applyFilters, 60000);
+  if (filters.ouvert) openTimer = setInterval(() => { applyFilters(); if (current && current.refreshResults) current.refreshResults(); }, 60000);
   if (filters[k]) toast(k === 'ouvert' ? `${n} lieux affichés : seuls les lieux ouverts en ce moment, d’après leurs horaires OpenStreetMap.` : `${n} lieux affichés : accessibles en fauteuil, totalement ou en partie, quand l’information existe.`, 4500);
   else toast(k === 'ouvert' ? 'Filtre « ouvert maintenant » retiré' : 'Filtre « accessible » retiré', 1800);
 }
@@ -213,6 +215,8 @@ const stack = [];
 let current = null;
 function show(view, opt = {}) {
   if (current && !opt.replace) stack.push(current);
+  activeCategory = view.category || null;
+  applyFilters();
   current = view;
   head.innerHTML = (stack.length ? `<button class="icbtn" type="button" id="hb" aria-label="Retour">${icon('chevron-left', 22)}</button>` : '') +
     `<h2>${esc(view.title)}</h2><button class="icbtn" type="button" id="hx" aria-label="Réduire le panneau">${icon('x', 20)}</button>`;
@@ -456,7 +460,8 @@ function placeView(f, L, at) {
   const hash = 'lieu-' + L.id + '@' + ll[0].toFixed(5) + ',' + ll[1].toFixed(5);
   return { title: L.label, render(el) {
     setHash(hash);
-    const rws = rows.filter(([, v]) => v !== '' && v !== null && v !== undefined && !(typeof v === 'number' && isNaN(v)));
+    const rws = rows.filter(([k, v]) => (L.type !== 'circle' || !['Adresse', 'Horaires', 'Téléphone'].includes(k)) && v !== '' && v !== null && v !== undefined && !(typeof v === 'number' && isNaN(v)));
+    const address = p.adresse || [p['addr:housenumber'], p['addr:street']].filter(Boolean).join(' ');
     const phone = String(p.phone || p['contact:phone'] || p.telephone || p.tel || '').trim();
     const tel = phone.replace(/[\s().-]/g, '');
     const ouv = p.opening_hours ? etatOuverture(p.opening_hours) : null;
@@ -468,8 +473,8 @@ function placeView(f, L, at) {
       ${rws.length ? `<div class="card"><dl class="kv">${rws.map(([k, v]) => {
         const val = v && typeof v === 'object' && v.href ? (safeUrl(v.href) ? `<a href="${esc(v.href)}" target="_blank" rel="noopener">${esc(v.text)} ${icon('arrow-up-right', 14).replace('class="ic"', 'class="ic" style="display:inline;vertical-align:-2px"')}</a>` : '') : esc(v);
         return val ? `<dt>${esc(k)}</dt><dd>${val}</dd>` : '';
-      }).join('')}${p.opening_hours && !ouv ? `<dt>Horaires</dt><dd>${esc(p.opening_hours)}</dd>` : ''}</dl></div>` : ''}
-      ${L.type === 'circle' ? `<div class="card"><h3>Informations pratiques</h3><dl class="kv"><dt>Horaires</dt><dd>${esc(p.opening_hours || 'Non renseignés')}</dd><dt>Accessibilité</dt><dd>${esc(accTxt || 'Non renseignée')}</dd><dt>Téléphone</dt><dd>${/^\+?\d{3,15}$/.test(tel) ? `<a href="tel:${esc(tel)}">${esc(phone)}</a>` : esc(phone || 'Non renseigné')}</dd></dl></div>` : ''}
+      }).join('')}${L.type !== 'circle' && p.opening_hours && !ouv ? `<dt>Horaires</dt><dd>${esc(p.opening_hours)}</dd>` : ''}</dl></div>` : ''}
+      ${L.type === 'circle' ? `<div class="card"><h3>Informations pratiques</h3><dl class="kv"><dt>Adresse</dt><dd>${esc(address || 'Non renseignée')}</dd><dt>Horaires</dt><dd>${esc(p.opening_hours || 'Non renseignés')}</dd><dt>Accessibilité</dt><dd>${esc(accTxt || 'Non renseignée')}</dd><dt>Téléphone</dt><dd>${/^\+?\d{3,15}$/.test(tel) ? `<a href="tel:${esc(tel)}">${esc(phone)}</a>` : esc(phone || 'Non renseigné')}</dd></dl></div>` : ''}
       <div class="card"><h3>${bub('route', '#1d4ed8', true)}Y aller</h3>
         <div class="row"><div class="seg" id="rseg" role="group" aria-label="Mode de déplacement"><button type="button" data-p="pedestrian" aria-pressed="false">${icon('footprints', 15)} À pied</button><button type="button" data-p="car" aria-pressed="false">${icon('car-front', 15)} En voiture</button></div></div>
         <p class="note" id="rinfo">Depuis ${pin ? 'l’adresse affichée' : me ? 'votre position' : 'votre position (autorisation demandée)'}. Tracé par l’IGN.</p>
@@ -1162,14 +1167,14 @@ function placeMe(ll, fly) {
 function categoryView(cat) {
   const L = L_(cat.layer);
   let reference = null, refresh = null;
-  return { title: cat.label, refreshResults() { if (refresh) refresh(); }, render(el) {
+  return { title: cat.label, category: cat, refreshResults() { if (refresh) refresh(); }, render(el) {
     el.innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
     (async () => {
       await setLayer(L, true, true);
       const data = (state[L.id] || {}).data;
       if (!el.isConnected) return;
       if (!data) { el.innerHTML = '<p class="muted">Source momentanément indisponible.</p>'; return; }
-      if (!reference) reference = pin ? 'adresse' : me ? 'position' : 'carte';
+      if (!reference || (reference === 'adresse' && !pin) || (reference === 'position' && !me)) reference = pin ? 'adresse' : me ? 'position' : 'carte';
       const center = map.getCenter();
       const ref = reference === 'adresse' && pin ? [pin.getLngLat().lng, pin.getLngLat().lat] : reference === 'position' && me ? [me.getLngLat().lng, me.getLngLat().lat] : [center.lng, center.lat];
       const draw = () => {
